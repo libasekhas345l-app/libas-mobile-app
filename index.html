@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1d3a" />
+  <title>لباسِ خاص — موبائل ناپ ایپ</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="toastBox" class="toast hidden"></div>
+
+  <!-- PIN / SHOP LOCK SCREEN -->
+  <section id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <img src="./assets/banner_6.jpeg" alt="Libas e Khas Tailors" class="lock-banner" />
+      <div class="lock-body">
+        <div class="field-row" style="text-align: right;">
+          <label class="field-lbl">دکان کوڈ (Shop Code)</label>
+          <input id="lockShopCode" class="inp ltr" value="LIBAS_E_KHAS" style="text-align: center;" />
+        </div>
+
+        <div class="field-row" style="text-align: right;">
+          <label class="field-lbl">PIN کوڈ درج کریں (ڈیفالٹ: 1234)</label>
+          <input id="lockPinInput" class="inp ltr" type="password" inputmode="numeric" maxlength="8" placeholder="••••" style="text-align: center; letter-spacing: 6px; font-size: 22px;" />
+        </div>
+
+        <button id="btnUnlock" class="btn btn-gold" style="margin-top: 8px;">🔓 ایپ کھولیں</button>
+        <div id="lockErr" style="color: #fca5a5; font-size: 13px; margin-top: 8px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN SHELL -->
+  <div id="appShell" class="hidden">
+    <header class="topbar">
+      <div>
+        <div id="topShopName" class="brand-title">لباسِ خاص ٹیلرز</div>
+        <div id="topShopSub" class="brand-sub">LIBAS_E_KHAS • Offline Ready</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <button id="btnInstallPwa" class="sync-pill online hidden">📲 انسٹال</button>
+        <button id="syncStatusPill" class="sync-pill offline">⏳ آف لائن</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- HOME VIEW -->
+      <section id="viewHome" style="padding-top: 8px;">
+        <button id="goNewBtn" class="btn big-tile primary">➕ نیا ناپ درج کریں</button>
+        <button id="goSearchBtn" class="btn big-tile">🔍 سرچ کسٹمر و پرانا ریکارڈ</button>
+        <button id="goStatusBtn" class="btn big-tile">📍 اسٹیٹس کاؤنٹر</button>
+        <button id="goUdhaarBtn" class="btn big-tile">💳 کسٹمر بقایاجات (ادھار)</button>
+        <button id="goSyncBtn" class="btn big-tile">🔄 سنک، کلاؤڈ اور دکان سیٹنگز</button>
+      </section>
+
+      <!-- NEW / UPDATE MEASUREMENT VIEW -->
+      <section id="viewMeasure" class="hidden">
+        <div class="card card-gold">
+          <div class="section-hdr">
+            <span id="measFormTitle">➕ نیا ناپ فارم</span>
+            <button id="btnClearForm" class="btn btn-outline" style="width: auto; padding: 4px 10px; font-size: 13px;">صاف کریں</button>
+          </div>
+
+          <div id="measFamilyBox" class="hidden" style="background:#0b223d; border:1.5px solid #ffd700; border-radius:10px; padding:8px; margin-bottom:10px;">
+            <label class="field-lbl" style="color:#ffd700; margin-bottom:4px;">👨‍👩‍👦 فیملی ممبرز (تبدیل کریں):</label>
+            <select id="measFamilySelect" class="inp inp-urdu" style="font-size:15px; padding:7px;"></select>
+          </div>
+
+          <div class="field-row">
+            <label class="field-lbl">کسٹمر کا نام *</label>
+            <input id="fName" class="inp inp-urdu" list="custSuggestions" placeholder="نام لکھیں یا بولیں..." />
+            <datalist id="custSuggestions"></datalist>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 8px;">
+            <div class="field-row">
+              <label class="field-lbl">موبائل نمبر</label>
+              <input id="fPhone" class="inp ltr" inputmode="numeric" placeholder="03000000000" style="text-align: center;" />
+            </div>
+            <div class="field-row">
+              <label class="field-lbl">تعداد</label>
+              <input id="fQty" class="inp ltr" type="number" min="1" value="1" style="text-align: center;" />
+            </div>
+          </div>
+          <input type="hidden" id="fSerial" />
+
+          <div class="field-lbl">کیٹیگری منتخب کریں</div>
+          <div id="catSelector" class="cat-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-hdr">
+            <span>📏 ناپ کے خانے</span>
+            <span id="kidsAutoBadge" class="hidden" style="background:#f59e0b; color:#0b192c; font-size:12px; font-weight:bold; padding:3px 10px; border-radius:999px;">🧒 بچگانہ سوٹ (خودکار)</span>
+          </div>
+          <div id="measFieldsGrid" class="meas-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-hdr">✂️ ڈیزائن و سلائی تفصیلات</div>
+          <div id="designFieldsGrid" class="design-grid"></div>
+          <div style="background:#0b223d; border:1.5px solid #ffd700; border-radius:10px; padding:9px; margin-top:12px;">
+            <div style="font-size:13.5px; font-weight:bold; color:#ffd700; margin-bottom:6px;">📝 کٹر اور کاریگر کے لیے خصوصی نوٹ</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div>
+                <label class="field-lbl" style="color:#93c5fd;">✂️ برائے کٹر نوٹ</label>
+                <textarea id="fCutterNote" rows="2" readonly class="inp inp-urdu note-preview-ta" placeholder="لکھنے کے لیے یہاں کلک کریں..."></textarea>
+              </div>
+              <div>
+                <label class="field-lbl" style="color:#93c5fd;">🧵 برائے کاریگر نوٹ</label>
+                <textarea id="fTailorNote" rows="2" readonly class="inp inp-urdu note-preview-ta" placeholder="لکھنے کے لیے یہاں کلک کریں..."></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-hdr">📅 واپسی اور بل (کسٹمر)</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div>
+              <label class="field-lbl">واپسی تاریخ</label>
+              <input id="fReturnDate" class="inp ltr" type="date" style="text-align: center;" />
+            </div>
+            <div>
+              <label class="field-lbl">سابقہ بقایا (پرانا)</label>
+              <input id="fPrevDues" class="inp ltr" type="number" inputmode="numeric" min="0" placeholder="0" style="text-align: center; background:#451a03; color:#fde047; border-color:#f59e0b;" />
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div>
+              <label class="field-lbl">کل رقم (روپے)</label>
+              <input id="fTotal" class="inp ltr" type="number" inputmode="numeric" min="0" value="1700" style="text-align: center;" />
+            </div>
+            <div>
+              <label class="field-lbl">ڈسکاؤنٹ (رعایت)</label>
+              <input id="fDiscount" class="inp ltr" type="number" inputmode="numeric" min="0" placeholder="0" style="text-align: center;" />
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>
+              <label class="field-lbl">ایڈوانس (پیشگی)</label>
+              <input id="fAdvance" class="inp ltr" type="number" inputmode="numeric" min="0" placeholder="0" style="text-align: center;" />
+            </div>
+            <div>
+              <label class="field-lbl">بقایا رقم</label>
+              <input id="fBalance" class="inp ltr" type="number" readonly value="1700" style="text-align: center; background:#e2e8f0; color:#0f172a;" />
+            </div>
+          </div>
+        </div>
+
+        <button id="btnSaveMeas" class="btn btn-gold" style="font-size: 19px; padding: 14px;">💾 محفوظ کریں (آف لائن + سنک)</button>
+      </section>
+
+      <!-- SEARCH & RECORDS VIEW -->
+      <section id="viewSearch" class="hidden">
+        <div class="card">
+          <div class="section-hdr">🔍 کسٹمر و ریکارڈ تلاش کریں</div>
+          <input id="searchQuery" class="inp inp-urdu" placeholder="نام، موبائل یا سیریل نمبر لکھیں..." />
+        </div>
+        <div id="searchResults"></div>
+
+        <!-- RECORD DETAIL MODAL CARD -->
+        <div id="recordDetailCard" class="card card-gold hidden">
+          <div class="section-hdr">
+            <span id="detTitle">ریکارڈ تفصیل</span>
+            <button id="btnCloseDetail" class="btn btn-outline" style="width: auto; padding: 4px 10px; font-size: 13px;">بند</button>
+          </div>
+          <div id="detFamilyBox" class="hidden" style="background:#0b223d; border:1.5px solid #ffd700; border-radius:10px; padding:8px; margin-bottom:10px;">
+            <label class="field-lbl" style="color:#ffd700; margin-bottom:4px;">👨‍👩‍👦 فیملی ممبرز / دیگر ناپ:</label>
+            <select id="detFamilySelect" class="inp inp-urdu" style="font-size:15px; padding:7px;"></select>
+          </div>
+          <div id="detBody" style="font-size: 14px; line-height: 1.6;"></div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;">
+            <button id="btnUpdateFromRec" class="btn btn-gold">✏️ ناپ اپڈیٹ کریں</button>
+            <button id="btnNewItemFromRec" class="btn btn-cyan">➕ نیا آئٹم</button>
+          </div>
+          <button id="btnDetailPreview" class="btn btn-green" style="margin-top: 8px;">🖨️ پرنٹ پریویو / واٹس ایپ</button>
+        </div>
+      </section>
+
+      <!-- PRINT PREVIEW VIEW -->
+      <section id="viewPreview" class="hidden">
+        <div id="previewPaper" class="preview-paper"></div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+          <button id="btnSendPrintToLaptop" class="btn btn-gold" style="font-size: 15px;">🖨️ لیپ ٹاپ پر پرنٹ بھیجیں</button>
+          <button id="btnPreviewWhatsapp" class="btn btn-green" style="font-size: 15px;">💬 واٹس ایپ میسج</button>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+          <button id="btnPreviewEdit" class="btn btn-outline" style="font-size: 15px;">✏️ ترمیم کریں</button>
+          <button id="btnPreviewNewSamePhone" class="btn btn-cyan" style="font-size: 14px;">➕ نیو انٹری (اسی نمبر پر)</button>
+        </div>
+        <button id="btnPreviewHome" class="btn btn-outline" style="font-size: 14px;">🏠 ہوم اسکرین</button>
+      </section>
+
+      <!-- STATUS COUNTER VIEW -->
+      <section id="viewStatus" class="hidden">
+        <div class="card">
+          <div class="section-hdr">📍 اسٹیٹس کاؤنٹر (کسٹمر آرڈر ٹریکنگ)</div>
+          <input id="statusSearch" class="inp inp-urdu" placeholder="سیریل ID (مثلاً H-5 یا H5)، نام یا موبائل لکھیں..." style="margin-bottom: 8px;" />
+          <div id="statusFilterBar" class="status-chips">
+            <button type="button" class="status-chip active" data-st="all">🔍 ID تلاش</button>
+            <button type="button" class="status-chip" data-st="ready">🟡 تیار</button>
+            <button type="button" class="status-chip" data-st="progress">✂️ زیرِ تیاری</button>
+            <button type="button" class="status-chip" data-st="delivered">✅ ڈلیورڈ</button>
+          </div>
+        </div>
+
+        <div id="statusInspectorCard" class="card card-gold hidden">
+          <div class="section-hdr">
+            <span id="stTitle">اسٹیٹس تفصیل</span>
+            <button id="btnCloseStatusInsp" class="btn btn-outline" style="width: auto; padding: 4px 10px; font-size: 13px;">بند</button>
+          </div>
+          <div id="stMeta" style="font-size: 13.5px; color: #b8c7d9; margin-bottom: 10px; line-height: 1.6;"></div>
+          <div id="stStages"></div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;">
+            <button id="btnStatusWhatsapp" class="btn btn-green" style="font-size: 14px;">💬 واٹس ایپ اطلاع</button>
+            <button id="btnStatusDeliver" class="btn btn-gold" style="font-size: 14px;">🛍️ ڈلیور کریں</button>
+          </div>
+        </div>
+
+        <div id="statusResults"></div>
+      </section>
+
+      <!-- CUSTOMER UDHAAR (DUES) VIEW -->
+      <section id="viewUdhaar" class="hidden">
+        <div class="card card-gold">
+          <div class="section-hdr">
+            <span>💳 کسٹمر بقایاجات (ادھار کھاتہ)</span>
+            <span id="udhaarTotalPill" class="st-pill ready">کل: Rs. 0</span>
+          </div>
+          <input id="udhaarSearch" class="inp inp-urdu" placeholder="بقایا تلاش: نام، موبائل یا سیریل لکھیں..." style="margin-bottom: 10px;" />
+          <div style="background:#0b223d; border:1px solid #335c85; border-radius:10px; padding:10px;">
+            <div style="font-size:13.5px; font-weight:bold; color:#ffd700; margin-bottom:6px;">➕ نیا بقایا / ادھار درج کریں</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <input id="uAddName" class="inp inp-urdu" list="custSuggestions" placeholder="کسٹمر نام *" />
+              <input id="uAddPhone" class="inp ltr" inputmode="numeric" placeholder="03000000000" style="text-align:center;" />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; margin-bottom: 8px;">
+              <input id="uAddAmount" class="inp ltr" type="number" inputmode="numeric" min="1" placeholder="رقم (روپے) *" style="text-align:center;" />
+              <input id="uAddNote" class="inp inp-urdu" placeholder="تفصیل / نوٹ (اختیاری)" />
+            </div>
+            <input type="hidden" id="uAddSerial" />
+            <button id="btnAddUdhaar" class="btn btn-gold" style="font-size:15px; padding:9px;">💾 بقایا کھاتہ میں درج کریں</button>
+          </div>
+        </div>
+        <div id="udhaarList"></div>
+      </section>
+
+      <!-- SYNC & SHOP SETTINGS VIEW -->
+      <section id="viewSettings" class="hidden">
+        <div class="card card-gold">
+          <div class="section-hdr">🔄 کلاؤڈ آٹو-سنک (Supabase Free)</div>
+          <p style="font-size: 13px; color: #b8c7d9; margin: 0 0 10px; line-height: 1.5;">
+            لیپ ٹاپ بند ہو تب بھی موبائل میں ناپ محفوظ رہتے ہیں، اور لیپ ٹاپ آن ہوتے ہی خودکار منتقل ہو جاتے ہیں۔
+          </p>
+          <button id="btnSyncNow" class="btn btn-green" style="margin-bottom: 10px;">🔄 ابھی کلاؤڈ سے سنک کریں</button>
+          <div id="syncLogMsg" style="font-size: 12.5px; color: #6ee7b7; text-align: center;"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-hdr">🏢 دکان و کمرشل کنکشن سیٹنگز</div>
+          <div class="field-row">
+            <label class="field-lbl">دکان کا نام</label>
+            <input id="cfgShopName" class="inp inp-urdu" />
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">دکان کوڈ (Shop Code)</label>
+            <input id="cfgShopCode" class="inp ltr" />
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="field-row">
+              <label class="field-lbl">موبائل PIN تبدیل</label>
+              <input id="cfgPin" class="inp ltr" type="text" maxlength="8" />
+            </div>
+            <div class="field-row">
+              <label class="field-lbl">کلائنٹ کی / ٹوکن</label>
+              <input id="cfgAccessToken" class="inp ltr" placeholder="مفت / لائسنس کوڈ" />
+            </div>
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Supabase Project URL (اختیاری)</label>
+            <input id="cfgSbUrl" class="inp ltr" placeholder="https://xxxx.supabase.co" />
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Supabase Anon Public Key (اختیاری)</label>
+            <input id="cfgSbKey" class="inp ltr" placeholder="eyJhbGciOi..." />
+          </div>
+          <button id="btnSaveCfg" class="btn btn-gold">💾 سیٹنگز محفوظ کریں</button>
+        </div>
+
+        <div class="card">
+          <div class="section-hdr">📦 آف لائن فائل ٹرانسفر (بغیر انٹرنیٹ بیک اپ)</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button id="btnExportJson" class="btn btn-cyan" style="font-size: 14px;">📤 ایکسپورٹ (.json)</button>
+            <label class="btn btn-outline" style="font-size: 14px; cursor: pointer;">
+              📥 امپورٹ (.json)
+              <input id="inpImportJson" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <p style="font-size: 12px; color: #b8c7d9; margin: 8px 0 0; line-height: 1.5;">
+            نوٹ: ایکسپورٹ صرف فون میں فائل بیک اپ کے لیے ہے۔ لیپ ٹاپ پر ناپ خودکار <b>محفوظ کریں</b> یا اوپر <b>ابھی کلاؤڈ سے سنک کریں</b> سے جاتا ہے۔
+          </p>
+          <button id="btnLockApp" class="btn btn-red" style="margin-top: 10px; font-size: 15px;">🔒 ایپ لاک کریں</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-view="Home"><span class="nav-ico">🏠</span><span>ہوم</span></button>
+      <button class="nav-btn" data-view="Measure"><span class="nav-ico">➕</span><span>نیا ناپ</span></button>
+      <button class="nav-btn" data-view="Search"><span class="nav-ico">🔍</span><span>ریکارڈ</span></button>
+      <button class="nav-btn" data-view="Status"><span class="nav-ico">📍</span><span>اسٹیٹس</span></button>
+      <button class="nav-btn" data-view="Settings"><span class="nav-ico">⚙️</span><span>سیٹنگ</span></button>
+    </nav>
+  </div>
+
+  <!-- WHITE PAPER NOTE MODAL -->
+  <div id="noteModal" class="note-modal-backdrop hidden">
+    <div class="note-paper-card" dir="rtl">
+      <div class="note-paper-hdr">
+        <span id="noteModalTitle">📝 نوٹ لکھیں</span>
+        <button type="button" id="btnNoteClose" class="note-close-btn">✖️ بند</button>
+      </div>
+      <textarea id="noteModalTextarea" class="note-paper-ta" dir="rtl" rows="8" placeholder="یہاں واضح اور تفصیلی ہدایت لکھیں..."></textarea>
+      <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 10px;">
+        <button type="button" id="btnNoteSave" class="btn btn-gold" style="font-size: 16px; padding: 10px;">✅ محفوظ کریں</button>
+        <button type="button" id="btnNoteClear" class="btn btn-outline" style="background:#f1f5f9; color:#0f172a; border-color:#94a3b8; font-size: 14px; padding: 10px;">🧹 صاف</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./categories.js"></script>
+  <script src="./parchi.js"></script>
+  <script src="./sync.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
