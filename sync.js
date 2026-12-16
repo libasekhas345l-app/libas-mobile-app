@@ -59,6 +59,59 @@
     });
   }
 
+  async function replaceCustomerSnapshots(shopCode, list) {
+    const db = await openDb();
+    const safeList = Array.isArray(list) ? list : [];
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("customers", "readwrite");
+      const st = tx.objectStore("customers");
+      const idx = st.index("shop_code");
+      const curReq = idx.openCursor(IDBKeyRange.only(shopCode));
+      curReq.onsuccess = (e) => {
+        const cur = e.target.result;
+        if (cur) {
+          cur.delete();
+          cur.continue();
+        } else {
+          for (const c of safeList) {
+            const key = `${shopCode}::${(c.serial_no || "").toUpperCase()}::${c.category_name || "سوٹ"}`;
+            st.put({ ...c, shop_code: shopCode, cust_key: key });
+          }
+        }
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function pruneSyncedMobileRecords(shopCode, pendingDesktopUids, udhaarSyncedMs = 0) {
+    const db = await openDb();
+    const keepSet = pendingDesktopUids instanceof Set ? pendingDesktopUids : new Set();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("records", "readwrite");
+      const st = tx.objectStore("records");
+      const idx = st.index("shop_code");
+      const curReq = idx.openCursor(IDBKeyRange.only(shopCode));
+      curReq.onsuccess = (e) => {
+        const cur = e.target.result;
+        if (!cur) return;
+        const rec = cur.value;
+        if (rec && rec.sync_status === "synced") {
+          if (rec.category_name === "__UDHAAR__") {
+            if (udhaarSyncedMs > 0 && Number(rec.updated_ms || 0) <= udhaarSyncedMs) {
+              cur.delete();
+            }
+          } else if (!keepSet.has(rec.client_uid)) {
+            cur.delete();
+          }
+        }
+        cur.continue();
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   async function getCustomersByShop(shopCode) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
@@ -90,7 +143,7 @@
             await putRecord(rec);
           }
           if (Array.isArray(data.customers)) {
-            await upsertCustomerSnapshots(shopCode, data.customers);
+            await replaceCustomerSnapshots(shopCode, data.customers);
           }
           return {
             ok: true,
@@ -168,10 +221,17 @@
     }
 
     // Pull latest customer measurement snapshots from laptop -> mobile
-    const pullRes = await fetch(
-      `${baseUrl}/rest/v1/customers_snapshot?shop_code=eq.${encodeURIComponent(shopCode)}&order=updated_at.desc&limit=1000`,
-      { headers: { "apikey": cfg.sbKey, "Authorization": `Bearer ${cfg.sbKey}` } }
-    );
+    const sbReadHeaders = { "apikey": cfg.sbKey, "Authorization": `Bearer ${cfg.sbKey}` };
+    const [pullRes, pendingRes] = await Promise.all([
+      fetch(
+        `${baseUrl}/rest/v1/customers_snapshot?shop_code=eq.${encodeURIComponent(shopCode)}&order=updated_at.desc&limit=1000`,
+        { headers: sbReadHeaders }
+      ),
+      fetch(
+        `${baseUrl}/rest/v1/mobile_measurements?shop_code=eq.${encodeURIComponent(shopCode)}&imported_to_desktop=eq.false&select=client_uid&limit=1000`,
+        { headers: sbReadHeaders }
+      ).catch(() => null)
+    ]);
     let pulledCount = 0;
     let snapshotShopConfig = null;
     if (pullRes.ok) {
@@ -184,8 +244,20 @@
           snaps.push(s);
         }
       }
-      await upsertCustomerSnapshots(shopCode, snaps);
+      await replaceCustomerSnapshots(shopCode, snaps);
       pulledCount = snaps.length;
+      if (pendingRes && pendingRes.ok) {
+        try {
+          const pendingRows = await pendingRes.json();
+          const pendingUids = new Set((pendingRows || []).map((r) => r && r.client_uid).filter(Boolean));
+          const udhaarSyncedMs = Number(
+            (snapshotShopConfig && snapshotShopConfig.udhaar_synced_ms) ||
+            (cfg.billingConfig && cfg.billingConfig.udhaar_synced_ms) ||
+            0
+          );
+          await pruneSyncedMobileRecords(shopCode, pendingUids, udhaarSyncedMs);
+        } catch (_) {}
+      }
     }
 
     const mergedShopConfig = (snapshotShopConfig && Object.keys(snapshotShopConfig).length)
@@ -206,6 +278,7 @@
     putRecord,
     getRecordsByShop,
     upsertCustomerSnapshots,
+    replaceCustomerSnapshots,
     getCustomersByShop,
     syncWithCloud
   };
