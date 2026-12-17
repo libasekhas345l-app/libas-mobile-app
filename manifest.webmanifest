@@ -1,6 +1,6 @@
 {
-  "name": "لباسِ خاص — موبائل ناپ ایپ",
-  "short_name": "ٹیلر ناپ",
+  "name": "Libas e Khas",
+  "short_name": "Libas e Khas",
   "description": "آف لائن ناپ انٹری اور کسٹمر ریکارڈ موبائل ایپ مع خودکار سنک",
   "start_url": "./index.html",
   "scope": "./",
