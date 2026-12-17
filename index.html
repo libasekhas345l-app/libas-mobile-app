@@ -215,7 +215,19 @@
             <span id="stTitle">اسٹیٹس تفصیل</span>
             <button id="btnCloseStatusInsp" class="btn btn-outline" style="width: auto; padding: 4px 10px; font-size: 13px;">بند</button>
           </div>
-          <div id="stMeta" style="font-size: 13.5px; color: #b8c7d9; margin-bottom: 10px; line-height: 1.6;"></div>
+          <div id="stMeta" style="font-size: 13.5px; color: #b8c7d9; margin-bottom: 8px; line-height: 1.6;"></div>
+          <div id="stPaymentStrip" class="st-pay-strip"></div>
+          <div id="stAddDueBox" class="hidden" style="background:#0b223d; border:1.5px solid #f59e0b; border-radius:10px; padding:10px; margin-bottom:10px;">
+            <div style="font-size:13.5px; font-weight:bold; color:#ffd700; margin-bottom:6px;">💳 بقایا / ادھار کھاتہ میں درج کریں</div>
+            <div style="display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-bottom: 8px;">
+              <input id="stDueAmount" class="inp ltr" type="number" inputmode="numeric" min="1" placeholder="بقایا رقم *" style="text-align:center;" />
+              <input id="stDueNote" class="inp inp-urdu" placeholder="تفصیل / نوٹ" />
+            </div>
+            <div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px;">
+              <button type="button" id="btnStDueSave" class="btn btn-green" style="font-size:14px; padding:8px;">💾 کھاتہ میں محفوظ کریں</button>
+              <button type="button" id="btnStDueCancel" class="btn btn-outline" style="font-size:13px; padding:8px;">منسوخ</button>
+            </div>
+          </div>
           <div id="stStages"></div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;">
             <button id="btnStatusWhatsapp" class="btn btn-green" style="font-size: 14px;">💬 واٹس ایپ اطلاع</button>
@@ -330,6 +342,18 @@
       <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 10px;">
         <button type="button" id="btnNoteSave" class="btn btn-gold" style="font-size: 16px; padding: 10px;">✅ محفوظ کریں</button>
         <button type="button" id="btnNoteClear" class="btn btn-outline" style="background:#f1f5f9; color:#0f172a; border-color:#94a3b8; font-size: 14px; padding: 10px;">🧹 صاف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM / WHATSAPP ACTION MODAL -->
+  <div id="actionModal" class="note-modal-backdrop hidden">
+    <div class="action-modal-card" dir="rtl">
+      <div id="actionModalTitle" style="font-size: 18px; font-weight: bold; color: #ffd700; margin-bottom: 8px;">تصدیق</div>
+      <div id="actionModalMsg" style="font-size: 15px; color: #e2e8f0; line-height: 1.65; margin-bottom: 14px; white-space: pre-line;"></div>
+      <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px;">
+        <button type="button" id="btnActionYes" class="btn btn-green" style="font-size: 14px; padding: 10px;">ہاں</button>
+        <button type="button" id="btnActionNo" class="btn btn-outline" style="font-size: 14px; padding: 10px;">نہیں</button>
       </div>
     </div>
   </div>

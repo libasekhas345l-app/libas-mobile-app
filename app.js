@@ -940,6 +940,48 @@
       <div><b>کیٹیگری:</b> ${escHtml(r.category_name || "سوٹ")} (${r.quantity || 1} عدد) &nbsp;|&nbsp; <b>فون:</b> <span class="ltr">${escHtml(r.phone || "-")}</span></div>
       <div><b>بکنگ تاریخ:</b> <span class="ltr">${escHtml(cleanDateOnly(r.visit_date))}</span> &nbsp;|&nbsp; <b>واپسی تاریخ:</b> <span class="ltr">${escHtml(retDate)}</span></div>
     `;
+
+    const totVal = Math.round(Number(r.total ?? dObj.__total__ ?? 0));
+    const advVal = Math.round(Number(r.advance ?? dObj.__advance__ ?? 0));
+    const discVal = Math.round(Number(r.discount ?? dObj.__discount__ ?? 0));
+    const balVal = Math.round(Number(r.balance ?? dObj.__balance__ ?? Math.max(0, totVal - discVal - advVal)));
+    const prevDuesVal = lookupCustomerPendingDues(r.cust_name, r.phone, r.serial_no);
+    const balBadge = (balVal <= 0 && totVal > 0)
+      ? `<span class="st-pay-val" style="color:#6ee7b7;">✅ مکمل (0)</span>`
+      : (balVal <= 0
+        ? `<span class="st-pay-val" style="color:#6ee7b7;">Rs. 0</span>`
+        : `<span class="st-pay-val" style="color:#ffd700;">Rs. ${balVal.toLocaleString()}</span>`);
+    const dueColor = prevDuesVal > 0 ? "#fca5a5" : "#94a3b8";
+
+    if ($("stAddDueBox")) $("stAddDueBox").classList.add("hidden");
+    if ($("stPaymentStrip")) {
+      $("stPaymentStrip").innerHTML = `
+        <div class="st-pay-grid">
+          <div class="st-pay-cell"><span class="st-pay-lbl">💰 کل بل</span><span class="st-pay-val">Rs. ${totVal.toLocaleString()}</span></div>
+          <div class="st-pay-cell"><span class="st-pay-lbl">💵 ایڈوانس</span><span class="st-pay-val" style="color:#7dd3fc;">Rs. ${advVal.toLocaleString()}</span></div>
+          <div class="st-pay-cell"><span class="st-pay-lbl">📌 آرڈر بقایا</span>${balBadge}</div>
+        </div>
+        <div class="st-pay-due-row">
+          <div style="font-weight:bold; color:${dueColor};">📒 کھاتہ بقایا (ادھار): <span class="ltr">Rs. ${prevDuesVal.toLocaleString()}</span></div>
+          <button type="button" id="btnStOpenDue" class="btn btn-gold" style="width:auto; padding:5px 10px; font-size:12.5px;">💳 بقایا درج کریں</button>
+        </div>
+      `;
+      const openDueBtn = $("btnStOpenDue");
+      if (openDueBtn) {
+        openDueBtn.onclick = () => {
+          const box = $("stAddDueBox");
+          if (!box) return;
+          const opening = box.classList.contains("hidden");
+          box.classList.toggle("hidden", !opening);
+          if (opening) {
+            $("stDueAmount").value = balVal > 0 ? String(balVal) : "";
+            $("stDueNote").value = `سوٹ بقایا (${dispSer || r.cust_name})`;
+            $("stDueAmount").focus();
+          }
+        };
+      }
+    }
+
     $("stStages").innerHTML = `
       <div class="stage-card ${trk.cutterDone ? "done" : "active"}">
         <div class="st-hdr">✂️ کٹنگ: ${trk.cutterDone ? "✅" : "⏳"}</div>
@@ -1775,8 +1817,91 @@
       openStatusWhatsapp(activeStatusRec);
     }
   };
+  function showActionModal({ title = "تصدیق", msg = "", yesLabel = "ہاں", noLabel = "نہیں", yesClass = "btn-green" }) {
+    return new Promise((resolve) => {
+      const modal = $("actionModal");
+      if (!modal) {
+        resolve(window.confirm(msg));
+        return;
+      }
+      $("actionModalTitle").textContent = title;
+      $("actionModalMsg").textContent = msg;
+      const yBtn = $("btnActionYes");
+      const nBtn = $("btnActionNo");
+      yBtn.textContent = yesLabel;
+      nBtn.textContent = noLabel;
+      yBtn.className = `btn ${yesClass}`;
+      modal.classList.remove("hidden");
+
+      const finish = (ans) => {
+        modal.classList.add("hidden");
+        yBtn.onclick = null;
+        nBtn.onclick = null;
+        modal.onclick = null;
+        resolve(ans);
+      };
+      yBtn.onclick = () => finish(true);
+      nBtn.onclick = () => finish(false);
+      modal.onclick = (e) => { if (e.target === modal) finish(false); };
+    });
+  }
+
+  if ($("btnStDueCancel")) {
+    $("btnStDueCancel").onclick = () => {
+      if ($("stAddDueBox")) $("stAddDueBox").classList.add("hidden");
+    };
+  }
+  if ($("btnStDueSave")) {
+    $("btnStDueSave").onclick = async () => {
+      if (!activeStatusRec) return;
+      const amount = Number($("stDueAmount").value || 0);
+      if (amount <= 0) {
+        showToast("براہ کرم درست بقایا رقم درج کریں!", true);
+        return;
+      }
+      const dispSer = formatSerialDisplay(activeStatusRec.serial_no);
+      const note = ($("stDueNote").value || "").trim() || `سوٹ بقایا (${dispSer || activeStatusRec.cust_name})`;
+      const rec = {
+        client_uid: `${cfg.shopCode}_UDHAAR_ADD_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        shop_code: cfg.shopCode,
+        serial_no: activeStatusRec.serial_no || "",
+        cust_name: activeStatusRec.cust_name || "",
+        phone: normalizePhoneKey(activeStatusRec.phone || ""),
+        category_name: "__UDHAAR__",
+        quantity: 1,
+        m_by: "ماسٹر",
+        measurements: {},
+        designs: {
+          __udhaar_action__: "add",
+          __udhaar_amount__: Math.round(amount),
+          __udhaar_note__: note,
+          __udhaar_date__: todayStr()
+        },
+        visit_date: todayStr(),
+        updated_ms: Date.now(),
+        sync_status: "pending"
+      };
+      await window.MobileStore.putRecord(rec);
+      await loadMergedData();
+      $("stAddDueBox").classList.add("hidden");
+      openStatusInspector(activeStatusRec, true);
+      renderUdhaarView();
+      showToast(`✅ Rs. ${Math.round(amount).toLocaleString()} بقایا کھاتہ میں شامل ہو گیا!`);
+      if (navigator.onLine) runSyncNow(true);
+    };
+  }
+
   $("btnStatusDeliver").onclick = async () => {
     if (!activeStatusRec || getOrderTracking(activeStatusRec).isDelivered) return;
+    const confirmed = await showActionModal({
+      title: "ڈلیوری تصدیق",
+      msg: `کیا کسٹمر '${activeStatusRec.cust_name}' کا سوٹ/آرڈر حوالے کر کے ڈلیور مارک کرنا ہے؟`,
+      yesLabel: "ہاں، ڈلیور کریں 📦",
+      noLabel: "منسوخ",
+      yesClass: "btn-gold"
+    });
+    if (!confirmed) return;
+
     const rec = { ...activeStatusRec };
     if (!rec.client_uid) {
       rec.client_uid = `${cfg.shopCode}_DELIV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1795,6 +1920,19 @@
     openStatusInspector(rec, true);
     showToast("✅ آرڈر ڈلیورڈ مارک ہو گیا!");
     if (navigator.onLine) runSyncNow(true);
+
+    if (formatWaNumber(rec.phone)) {
+      const sendWa = await showActionModal({
+        title: "واٹس ایپ ڈلیوری رسید",
+        msg: `🎉 آرڈر کامیابی سے کسٹمر کے حوالے ہو گیا!\n\nکیا کسٹمر '${rec.cust_name}' کو وصولی و شکریہ کا واٹس ایپ میسج بھیجنا ہے؟`,
+        yesLabel: "ہاں، میسج بھیجیں 📱",
+        noLabel: "صرف محفوظ کریں ✔️",
+        yesClass: "btn-green"
+      });
+      if (sendWa) {
+        openStatusWhatsapp(rec);
+      }
+    }
   };
   $("syncStatusPill").onclick = () => runSyncNow(false);
   $("btnSyncNow").onclick = () => runSyncNow(false);
