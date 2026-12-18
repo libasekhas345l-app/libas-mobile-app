@@ -212,7 +212,7 @@
     const basePrice = Math.round(baseRate * qty);
     const extraCharges = Math.round(extraUnit * qty);
     const prevDues = Math.max(0, Math.round(parseFloat(($("fPrevDues") && $("fPrevDues").value) || "0") || 0));
-    return { baseRate, basePrice, extraCharges, prevDues, autoTotal: basePrice + extraCharges + prevDues };
+    return { baseRate, basePrice, extraCharges, prevDues, autoTotal: basePrice + extraCharges };
   }
 
   function recalcBilling(forceTotal = false) {
@@ -663,12 +663,22 @@
     boxEl.classList.remove("hidden");
   }
 
+  function toUrduNumWordMobile(n) {
+    const words = { 1: "ایک", 2: "دو", 3: "تین", 4: "چار", 5: "پانچ", 6: "چھ", 7: "سات", 8: "آٹھ", 9: "نو", 10: "دس" };
+    const v = parseInt(n, 10);
+    return words[v] || String(n);
+  }
+
   function getOrderTracking(r) {
     const dObj = r.designs || {};
     const t = r.tracking_status || dObj.__tracking__ || null;
+    const qtyFallback = Math.max(1, Number(r.quantity || dObj.quantity || 1));
     if (t && typeof t === "object") {
       const isDelivered = Boolean(t.is_delivered);
       const isReady = Boolean(!isDelivered && t.is_ready);
+      const qtyTotal = Math.max(1, Number(t.qty || qtyFallback));
+      const delQty = Math.max(0, Number(t.delivered_qty ?? r.delivered_qty ?? (isDelivered ? qtyTotal : 0)));
+      const readyToDeliver = isDelivered ? 0 : Math.max(0, Number(t.ready_to_deliver ?? (isReady ? Math.max(1, qtyTotal - delQty) : 0)));
       const kStatus = String(t.stitching_status || "").trim();
       const cStatus = String(t.cutting_status || "").trim();
       let badgeText = "📝 بکڈ";
@@ -679,9 +689,15 @@
         badgeCls = "delivered";
         bucket = "delivered";
       } else if (isReady) {
-        badgeText = "🟡 تیار ہے";
+        badgeText = (qtyTotal > 1 && readyToDeliver > 0 && readyToDeliver < qtyTotal)
+          ? `🟡 تیار (${readyToDeliver}/${qtyTotal})`
+          : "🟡 تیار ہے";
         badgeCls = "ready";
         bucket = "ready";
+      } else if (delQty > 0 && delQty < qtyTotal) {
+        badgeText = `🟡 جزوی (${delQty}/${qtyTotal})`;
+        badgeCls = "stitching";
+        bucket = "progress";
       } else if (t.karigar || (kStatus && kStatus !== "باقی")) {
         badgeText = `🧵 سلائی${t.karigar ? " (" + t.karigar + ")" : ""}`;
         badgeCls = "stitching";
@@ -690,6 +706,18 @@
         badgeText = `✂️ کٹنگ${t.cutter ? " (" + t.cutter + ")" : ""}`;
         badgeCls = "cutting";
         bucket = "progress";
+      }
+      let deliveryText = "ابھی تیاری جاری ہے (الٹ باقی)";
+      if (isDelivered) {
+        deliveryText = `ڈلیور ہو چکا${t.delivered_date ? " (" + t.delivered_date + ")" : ""}`;
+      } else if (isReady && delQty > 0) {
+        const remU = Math.max(0, qtyTotal - delQty - readyToDeliver);
+        deliveryText = `دکان پر ${readyToDeliver} تیار، ${delQty} وصول شدہ` + (remU > 0 ? `، ${remU} زیرِ تیاری` : "");
+      } else if (isReady) {
+        const remU = Math.max(0, qtyTotal - readyToDeliver);
+        deliveryText = (remU > 0) ? `دکان پر ${readyToDeliver} تیار، ${remU} زیرِ تیاری` : "دکان پر تیار (ریڈی) ہے — کسٹمر واپسی باقی";
+      } else if (delQty > 0) {
+        deliveryText = `${delQty} وصول شدہ، باقی ${Math.max(0, qtyTotal - delQty)} زیرِ تیاری`;
       }
       return {
         bucket,
@@ -701,11 +729,12 @@
         karigarText: t.karigar ? `${t.karigar} — ${kStatus || "سلائی"}` : (kStatus || "ابھی کاریگر کو الاٹ نہیں ہوا"),
         karigarDate: t.stitching_date || "",
         karigarDone: Boolean(t.stitching_done || isReady || isDelivered),
-        deliveryText: isDelivered
-          ? `ڈلیور ہو چکا${t.delivered_date ? " (" + t.delivered_date + ")" : ""}`
-          : (isReady ? "دکان پر تیار (ریڈی) ہے — کسٹمر واپسی باقی" : "ابھی تیاری جاری ہے (الٹ باقی)"),
+        deliveryText,
         isDelivered,
-        isReady
+        isReady,
+        qtyTotal,
+        delQty,
+        readyToDeliver
       };
     }
 
@@ -723,7 +752,10 @@
       karigarDone: false,
       deliveryText: "تیاری / پرنٹ باقی",
       isDelivered: false,
-      isReady: false
+      isReady: false,
+      qtyTotal: qtyFallback,
+      delQty: 0,
+      readyToDeliver: 0
     };
   }
 
@@ -937,15 +969,17 @@
     const dispSer = formatSerialDisplay(r.serial_no);
 
     $("stTitle").textContent = `${r.cust_name}${dispSer ? " (" + dispSer + ")" : ""}`;
-    $("stMeta").innerHTML = `
-      <div><b>کیٹیگری:</b> ${escHtml(r.category_name || "سوٹ")} (${r.quantity || 1} عدد) &nbsp;|&nbsp; <b>فون:</b> <span class="ltr">${escHtml(r.phone || "-")}</span></div>
-      <div><b>بکنگ تاریخ:</b> <span class="ltr">${escHtml(cleanDateOnly(r.visit_date))}</span> &nbsp;|&nbsp; <b>واپسی تاریخ:</b> <span class="ltr">${escHtml(retDate)}</span></div>
-    `;
-
     const totVal = Math.round(Number(r.total ?? dObj.__total__ ?? 0));
     const advVal = Math.round(Number(r.advance ?? dObj.__advance__ ?? 0));
     const discVal = Math.round(Number(r.discount ?? dObj.__discount__ ?? 0));
-    const balVal = Math.round(Number(r.balance ?? dObj.__balance__ ?? Math.max(0, totVal - discVal - advVal)));
+    const balVal = trk.isDelivered ? 0 : Math.round(Number(r.balance ?? dObj.__balance__ ?? Math.max(0, totVal - discVal - advVal)));
+    const totMetaNote = (!trk.isDelivered && totVal > 0) ? ` • <b>کل:</b> <span class="ltr">Rs. ${totVal.toLocaleString()}</span>` : "";
+
+    $("stTitle").textContent = `${r.cust_name}${dispSer ? " (" + dispSer + ")" : ""}`;
+    $("stMeta").innerHTML = `
+      <div><b>کیٹیگری:</b> ${escHtml(r.category_name || "سوٹ")} (${r.quantity || 1} عدد${totMetaNote}) &nbsp;|&nbsp; <b>فون:</b> <span class="ltr">${escHtml(r.phone || "-")}</span></div>
+      <div><b>بکنگ تاریخ:</b> <span class="ltr">${escHtml(cleanDateOnly(r.visit_date))}</span> &nbsp;|&nbsp; <b>واپسی تاریخ:</b> <span class="ltr">${escHtml(retDate)}</span></div>
+    `;
     const dueInfo = lookupFamilyPendingDuesInfo(r.cust_name, r.phone, r.serial_no);
     const prevDuesVal = dueInfo.indivDue;
     const famDuesVal = dueInfo.familyDue;
@@ -963,12 +997,14 @@
     if ($("stSettleDueBox")) $("stSettleDueBox").classList.add("hidden");
     if ($("stPaymentStrip")) {
       const canSettle = (famDuesVal > 0 || prevDuesVal > 0);
-      $("stPaymentStrip").innerHTML = `
+      const orderPayGridHtml = trk.isDelivered ? "" : `
         <div class="st-pay-grid">
           <div class="st-pay-cell"><span class="st-pay-lbl">💰 کل بل</span><span class="st-pay-val">Rs. ${totVal.toLocaleString()}</span></div>
           <div class="st-pay-cell"><span class="st-pay-lbl">💵 ایڈوانس</span><span class="st-pay-val" style="color:#7dd3fc;">Rs. ${advVal.toLocaleString()}</span></div>
           <div class="st-pay-cell"><span class="st-pay-lbl">📌 آرڈر بقایا</span>${balBadge}</div>
-        </div>
+        </div>`;
+      $("stPaymentStrip").innerHTML = `
+        ${orderPayGridHtml}
         <div class="st-pay-due-row">
           <div>
             <div style="font-weight:bold; color:${dueColor};">📒 کھاتہ بقایا (ادھار): <span class="ltr">Rs. ${prevDuesVal.toLocaleString()}</span></div>
@@ -1077,14 +1113,15 @@
     return `🟢 *easypaisa*  |  🔴 *JazzCash*\n📱 ${sPhone} (Hashim Khan)`;
   }
 
-  function openStatusWhatsapp(r) {
+  function openStatusWhatsapp(r, partialMeta = null) {
     const waNum = formatWaNumber(r && r.phone);
     if (!waNum) {
       showToast("کسٹمر کا موبائل نمبر درج نہیں ہے!", true);
       return;
     }
     const trk = getOrderTracking(r);
-    if (!trk.isReady && !trk.isDelivered) {
+    const meta = partialMeta || (r.designs && r.designs.__partial_deliver_meta__) || null;
+    if (!trk.isReady && !trk.isDelivered && !meta) {
       openWhatsappForRecord(r);
       return;
     }
@@ -1096,14 +1133,54 @@
     const todayFmt = formatDisplayDateClean("");
 
     let msg = "";
-    if (trk.isDelivered) {
+    if (trk.isDelivered || meta) {
       const dueInfo = lookupFamilyPendingDuesInfo(r.cust_name, r.phone, r.serial_no);
-      const indivDue = dueInfo.indivDue;
-      const famDue = dueInfo.familyDue;
+      const curOrdBalWa = trk.isDelivered ? 0 : Math.max(0, Math.round(Number(r.balance ?? (r.designs && r.designs.__balance__) ?? 0)));
+      const indivDue = Math.round(Number(dueInfo.indivDue || 0)) + curOrdBalWa;
+      const famDue = Math.max(indivDue, Math.round(Number(dueInfo.familyDue || 0)) + curOrdBalWa);
       const colName = dueInfo.collectorName;
       const serKey = String(r.serial_no || "").toUpperCase();
       const settledInf = counterSettledSession[serKey] || null;
       const settledVal = settledInf ? Number(settledInf.paid || 0) : 0;
+      const ppVal = meta ? Math.round(Number(meta.partialPaid || 0)) : 0;
+
+      const qtyNow = meta ? Number(meta.deliverNow || 1) : qty;
+      const readyTot = meta ? Number(meta.readyTotal || 0) : 0;
+      const totOrd = meta ? Number(meta.totalQty || qty) : qty;
+      const prevDel = meta ? Number(meta.prevDelivered || 0) : 0;
+      const remSuits = meta ? Math.max(0, Number(meta.remSuits ?? (totOrd - prevDel - qtyNow))) : 0;
+      const qtyWord = toUrduNumWordMobile(qtyNow);
+      const remReady = readyTot > 0 ? Math.max(0, readyTot - qtyNow) : 0;
+      const remUnderway = Math.max(0, remSuits - remReady);
+
+      let introLine = `✨ *${shop}* سے اپنے تیار شدہ ${cat} کی وصولی کا بے حد شکریہ!`;
+      let qtyLine = `✂️ *تعداد وصولی:* ${qtyWord} ${cat}`;
+      const isPartialNow = (totOrd > 1 && (prevDel > 0 || qtyNow < totOrd)) || (readyTot > qtyNow);
+      if (isPartialNow) {
+        if (prevDel > 0 && remSuits === 0 && totOrd > 1) {
+          introLine = `✨ *${shop}* سے اپنے باقی ماندہ *${qtyWord} ${cat}* کی وصولی کا بے حد شکریہ! (کل *${toUrduNumWordMobile(totOrd)} ${cat}* مکمل وصول)`;
+          qtyLine = `✂️ *آج وصولی:* ${qtyWord} ${cat} (مجموعی وصولی: ${toUrduNumWordMobile(prevDel + qtyNow)} از ${toUrduNumWordMobile(totOrd)})`;
+        } else if (readyTot > qtyNow) {
+          const refTot = (totOrd > readyTot) ? readyTot : (totOrd > qtyNow ? totOrd : readyTot);
+          const refWord = toUrduNumWordMobile(refTot);
+          if (totOrd > readyTot) {
+            introLine = `✨ *${shop}* سے اپنے تیار شدہ *${refWord} ${cat}* میں سے *${qtyWord} ${cat}* کی وصولی کا بے حد شکریہ!`;
+            qtyLine = `✂️ *تعداد وصولی:* تیار ${refWord} میں سے ${qtyWord} ${cat} (کل آرڈر: ${toUrduNumWordMobile(totOrd)} ${cat})`;
+          } else {
+            introLine = `✨ *${shop}* سے اپنے *${refWord} ${cat}* میں سے *${qtyWord} ${cat}* کی وصولی کا بے حد شکریہ!`;
+            qtyLine = `✂️ *تعداد وصولی:* ${refWord} میں سے ${qtyWord} ${cat}`;
+          }
+        } else if (totOrd > qtyNow) {
+          const totWord = toUrduNumWordMobile(totOrd);
+          introLine = `✨ *${shop}* سے اپنے *${totWord} ${cat}* میں سے *${qtyWord} ${cat}* کی وصولی کا بے حد شکریہ!`;
+          qtyLine = `✂️ *تعداد وصولی:* ${totWord} میں سے ${qtyWord} ${cat}`;
+        }
+      }
+
+      const remParts = [];
+      if (remReady > 0) remParts.push(`${toUrduNumWordMobile(remReady)} ${cat} دکان پر تیار موجود ہے`);
+      if (remUnderway > 0) remParts.push(`${toUrduNumWordMobile(remUnderway)} ${cat} زیرِ تیاری ہیں`);
+      const remLine = remParts.length ? `📌 *باقی ماندہ:* ${remParts.join(" اور ")}\n` : "";
 
       let colLine = "";
       if (colName) {
@@ -1112,9 +1189,10 @@
           : `کسٹمر ${cName} (${serDisp}) کا سوٹ ${colName} لے گیا`;
         colLine = `🤝 *وصول کنندہ:* ${colDisp}\n`;
       }
+      const ppLine = ppVal > 0 ? `💵 *آج وصول شدہ رقم:* Rs. ${ppVal.toLocaleString()}\n` : "";
       const settledLine = settledVal > 0 ? `💰 *وصول شدہ بقایا:* Rs. ${settledVal.toLocaleString()}\n` : "";
       let dueLine = "";
-      if (settledVal > 0) {
+      if (settledVal > 0 || ppVal > 0) {
         dueLine = `💳 *باقی ماندہ بقایا:* ${indivDue <= 0 ? "مکمل کلیئر (صفر)" : `Rs. ${indivDue.toLocaleString()}`}\n`;
       } else if (indivDue > 0) {
         dueLine = `💳 *واجب الادا بقایا:* Rs. ${indivDue.toLocaleString()}\n`;
@@ -1125,13 +1203,15 @@
       msg =
         `🌸 *محترم ${cName} صاحب!*\n` +
         `السلام علیکم ورحمۃ اللہ وبرکاتہ\n\n` +
-        `✨ *${shop}* سے اپنے تیار شدہ ${cat} کی وصولی کا بے حد شکریہ!\n\n` +
+        `${introLine}\n\n` +
         `📋 *تفصیلات وصولی:*\n` +
         `━━━━━━━━━━━━━━━\n` +
         `📌 *سیریل نمبر:* ${serDisp}\n` +
-        `✂️ *تعداد وصولی:* ${qty} ${cat}\n` +
+        `${qtyLine}\n` +
+        `${remLine}` +
         `${colLine}` +
         `📅 *تاریخ وصولی:* ${todayFmt}\n` +
+        `${ppLine}` +
         `${settledLine}` +
         `${dueLine}` +
         `${famLine}` +
@@ -1265,7 +1345,7 @@
 
     const serLine = serDisp ? `📌 *سیریل نمبر:* ${serDisp}\n` : "";
     const priceLine = unitP > 0 ? `💵 *قیمت:* Rs. ${unitP}\n` : "";
-    const prevLine = prevD > 0 ? `⏳ *سابقہ بقایا:* Rs. ${prevD}\n` : "";
+    const prevLine = prevD > 0 ? `⏳ *سابقہ کھاتہ بقایا (الگ):* Rs. ${prevD}\n` : "";
     const discLine = `🏷️ *ڈسکاؤنٹ:* Rs. ${discVal}\n`;
 
     return (
@@ -1351,7 +1431,7 @@
     custPrevMap.forEach((v) => { grandPrevDues += v; });
     const catUnit = allCats.size === 1 ? Array.from(allCats)[0] : "آئٹمز";
     const suitsLbl = isSingleCust ? `✂️ *کل ${catUnit}:*` : `✂️ *کل فیملی ${catUnit}:*`;
-    const prevLine = grandPrevDues > 0 ? `⏳ *سابقہ بقایا:* Rs. ${grandPrevDues}\n` : "";
+    const prevLine = grandPrevDues > 0 ? `⏳ *سابقہ کھاتہ بقایا (الگ):* Rs. ${grandPrevDues}\n` : "";
     const discLine = `🏷️ *ڈسکاؤنٹ:* Rs. ${grandDisc}\n`;
     const serHdr = firstSer ? ` (سیریل: ${firstSer})` : "";
     const headerSalutation = isSingleCust
@@ -2070,31 +2150,200 @@
     };
   }
 
+  function showPartialDeliverModal(rec, trk, curOrdBal) {
+    return new Promise((resolve) => {
+      const modal = $("partialDeliverModal");
+      if (!modal) {
+        resolve(null);
+        return;
+      }
+      const totOrd = Math.max(1, Number(trk.qtyTotal || rec.quantity || 1));
+      const prevDel = Math.max(0, Number(trk.delQty || 0));
+      const effReady = trk.readyToDeliver > 0 ? trk.readyToDeliver : Math.max(1, totOrd - prevDel);
+      const serDisp = formatSerialDisplay(rec.serial_no);
+      const cat = rec.category_name || "سوٹ";
+
+      $("pdInfoLine").textContent = `کسٹمر: ${rec.cust_name}${serDisp ? " (" + serDisp + ")" : ""}  |  تیار: ${toUrduNumWordMobile(effReady)} ${cat} (از ${toUrduNumWordMobile(totOrd)})`;
+      const qInp = $("pdQtyInput");
+      const pInp = $("pdPaidInput");
+      const qWrap = $("pdQtyWrap");
+      const qBtnsBox = $("pdQuickBtns");
+      const paidBox = $("pdPaidBox");
+      const balHint = $("pdBalHint");
+      const sumLine = $("pdSummaryLine");
+
+      qInp.value = String(effReady);
+      pInp.value = "0";
+      if (balHint) balHint.textContent = `Order Bal: Rs. ${Math.round(curOrdBal).toLocaleString()}`;
+
+      const pillMap = new Map();
+      qBtnsBox.innerHTML = "";
+      if (effReady > 1) {
+        qWrap.classList.remove("hidden");
+        const maxQ = Math.min(effReady, 8);
+        for (let i = 1; i <= maxQ; i++) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-outline";
+          btn.style.fontSize = "13px";
+          btn.style.padding = "7px 4px";
+          btn.textContent = `${toUrduNumWordMobile(i)} (${i})` + (i === effReady ? " - تمام" : "");
+          btn.onclick = () => {
+            qInp.value = String(i);
+            refreshPdPreview();
+          };
+          qBtnsBox.appendChild(btn);
+          pillMap.set(i, btn);
+        }
+      } else {
+        qWrap.classList.add("hidden");
+      }
+
+      function refreshPdPreview() {
+        const nVal = parseInt(String(qInp.value || "").trim(), 10) || 0;
+        pillMap.forEach((b, k) => {
+          b.style.background = (k === nVal) ? "#ffd700" : "";
+          b.style.color = (k === nVal) ? "#0f172a" : "";
+          b.style.borderColor = (k === nVal) ? "#ffffff" : "";
+        });
+        if (nVal < 1 || nVal > effReady) {
+          sumLine.style.color = "#f87171";
+          sumLine.textContent = `براہِ کرم 1 سے ${effReady} کے درمیان تعداد درج کریں!`;
+          return;
+        }
+        const remR = effReady - nVal;
+        const remTot = Math.max(0, totOrd - (prevDel + nVal));
+        const remU = Math.max(0, remTot - remR);
+        if (remTot > 0 && curOrdBal > 0) {
+          paidBox.classList.remove("hidden");
+        } else {
+          paidBox.classList.add("hidden");
+        }
+        const rawPaid = String(pInp.value || "").trim();
+        const paidV = rawPaid === "" ? 0 : Math.max(0, Math.min(curOrdBal, Number(rawPaid) || 0));
+        if (rawPaid !== "" && (Number.isNaN(Number(rawPaid)) || Number(rawPaid) < 0)) {
+          sumLine.style.color = "#f87171";
+          sumLine.textContent = "براہِ کرم وصولی کی درست رقم درج کریں (یا 0 رہنے دیں)!";
+          return;
+        }
+        const parts = [`آج ڈلیوری: ${toUrduNumWordMobile(nVal)} ${cat}`];
+        if (remR > 0) parts.push(`دکان پر ${toUrduNumWordMobile(remR)} تیار رہے گا`);
+        if (remU > 0) parts.push(`${toUrduNumWordMobile(remU)} زیرِ تیاری`);
+        else if (remTot === 0) parts.push("مکمل آرڈر ڈلیور ہو جائے گا");
+        if (remTot > 0 && curOrdBal > 0 && paidV > 0) {
+          const remAfter = Math.max(0, Math.round(curOrdBal - paidV));
+          parts.push(`آج وصول: Rs. ${Math.round(paidV).toLocaleString()} | باقی: Rs. ${remAfter.toLocaleString()}`);
+        }
+        sumLine.style.color = "#86efac";
+        sumLine.textContent = parts.join("  •  ");
+      }
+
+      qInp.oninput = refreshPdPreview;
+      pInp.oninput = refreshPdPreview;
+      refreshPdPreview();
+      modal.classList.remove("hidden");
+
+      const finish = (val) => {
+        modal.classList.add("hidden");
+        resolve(val);
+      };
+      $("btnPdConfirm").onclick = () => {
+        const nVal = parseInt(String(qInp.value || "").trim(), 10) || 0;
+        if (nVal < 1 || nVal > effReady) return;
+        const rawPaid = String(pInp.value || "").trim();
+        if (rawPaid !== "" && (Number.isNaN(Number(rawPaid)) || Number(rawPaid) < 0)) return;
+        const remTot = Math.max(0, totOrd - (prevDel + nVal));
+        const paidV = (remTot > 0 && curOrdBal > 0)
+          ? Math.max(0, Math.min(curOrdBal, Number(rawPaid || 0) || 0))
+          : 0;
+        finish({ deliverNow: nVal, partialPaid: paidV, effReady, totOrd, prevDel, remSuits: remTot });
+      };
+      $("btnPdCancel").onclick = () => finish(null);
+    });
+  }
+
   $("btnStatusDeliver").onclick = async () => {
     if (!activeStatusRec || getOrderTracking(activeStatusRec).isDelivered) return;
-    const confirmed = await showActionModal({
-      title: "ڈلیوری تصدیق",
-      msg: `کیا کسٹمر '${activeStatusRec.cust_name}' کا سوٹ/آرڈر حوالے کر کے ڈلیور مارک کرنا ہے؟`,
-      yesLabel: "ہاں، ڈلیور کریں 📦",
-      noLabel: "منسوخ",
-      yesClass: "btn-gold"
-    });
-    if (!confirmed) return;
-
     const rec = { ...activeStatusRec };
+    const trk = getOrderTracking(rec);
+    const dObjCur = rec.designs || {};
+    const totVal = Math.round(Number(rec.total ?? dObjCur.__total__ ?? 0));
+    const discVal = Math.round(Number(rec.discount ?? dObjCur.__discount__ ?? 0));
+    const advCur = Math.round(Number(rec.advance ?? dObjCur.__advance__ ?? 0));
+    const balCur = Math.max(0, Math.round(Number(rec.balance ?? dObjCur.__balance__ ?? Math.max(0, totVal - discVal - advCur))));
+
+    const totOrd = Math.max(1, Number(trk.qtyTotal || rec.quantity || 1));
+    const prevDel = Math.max(0, Number(trk.delQty || 0));
+    const effReady = trk.readyToDeliver > 0 ? trk.readyToDeliver : Math.max(1, totOrd - prevDel);
+    const isPartialModal = (effReady > 1) || (totOrd > 1 && (prevDel + effReady) < totOrd);
+
+    let deliverNow = effReady;
+    let partialPaid = 0;
+    let remSuits = Math.max(0, totOrd - (prevDel + deliverNow));
+
+    if (isPartialModal) {
+      const pdRes = await showPartialDeliverModal(rec, trk, balCur);
+      if (!pdRes) return;
+      deliverNow = pdRes.deliverNow;
+      partialPaid = pdRes.partialPaid;
+      remSuits = pdRes.remSuits;
+    } else {
+      const confirmed = await showActionModal({
+        title: "ڈلیوری تصدیق",
+        msg: `کیا کسٹمر '${rec.cust_name}' کا سوٹ/آرڈر حوالے کر کے ڈلیور مارک کرنا ہے؟`,
+        yesLabel: "ہاں، ڈلیور کریں 📦",
+        noLabel: "منسوخ",
+        yesClass: "btn-gold"
+      });
+      if (!confirmed) return;
+    }
+
     if (!rec.client_uid) {
       rec.client_uid = `${cfg.shopCode}_DELIV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     }
     const delDt = cleanDateOnly(todayStr());
+    const newDelTotal = Math.min(totOrd, prevDel + deliverNow);
+    const allDoneNow = (newDelTotal >= totOrd);
+    const effPaidNow = (!allDoneNow && partialPaid > 0) ? Math.min(balCur, Math.round(partialPaid)) : 0;
+    const newBal = allDoneNow ? 0 : Math.max(0, balCur - effPaidNow);
+    const newAdv = allDoneNow
+      ? (totVal > 0 ? Math.max(0, totVal - discVal) : advCur)
+      : (advCur + effPaidNow);
+    const remReadyNow = Math.max(0, effReady - deliverNow);
+
     const prevTrk = (rec.designs && rec.designs.__tracking__) || rec.tracking_status || {};
-    const newTrk = { ...prevTrk, is_delivered: true, delivered_date: delDt };
-    const totVal = Math.round(Number(rec.total ?? (rec.designs && rec.designs.__total__) ?? 0));
-    const discVal = Math.round(Number(rec.discount ?? (rec.designs && rec.designs.__discount__) ?? 0));
-    const netAdv = totVal > 0 ? Math.max(0, totVal - discVal) : Math.round(Number(rec.advance ?? (rec.designs && rec.designs.__advance__) ?? 0));
-    rec.designs = { ...(rec.designs || {}), __tracking__: newTrk, __deliver_requested__: true, __balance__: 0, __advance__: netAdv };
+    const newTrk = {
+      ...prevTrk,
+      qty: totOrd,
+      delivered_qty: newDelTotal,
+      ready_to_deliver: allDoneNow ? 0 : remReadyNow,
+      is_ready: (!allDoneNow && remReadyNow > 0),
+      is_delivered: allDoneNow,
+      delivered_date: delDt
+    };
+    const partialMeta = {
+      deliverNow,
+      readyTotal: effReady,
+      totalQty: totOrd,
+      prevDelivered: prevDel,
+      partialPaid: effPaidNow,
+      remSuits
+    };
+    rec.designs = {
+      ...(rec.designs || {}),
+      __tracking__: newTrk,
+      __deliver_requested__: true,
+      __delivered_qty__: newDelTotal,
+      __partial_paid__: effPaidNow,
+      __partial_deliver_meta__: partialMeta,
+      __balance__: newBal,
+      __advance__: newAdv
+    };
     rec.tracking_status = newTrk;
-    rec.balance = 0;
-    rec.advance = netAdv;
+    rec.delivered_qty = newDelTotal;
+    rec.partial_paid = effPaidNow;
+    rec.balance = newBal;
+    rec.advance = newAdv;
     rec.deliver_requested = true;
     rec.updated_ms = Date.now();
     rec.sync_status = "pending";
@@ -2102,19 +2351,19 @@
     await loadMergedData();
     activeStatusRec = rec;
     openStatusInspector(rec, true);
-    showToast("✅ آرڈر ڈلیورڈ مارک ہو گیا!");
+    showToast(allDoneNow ? "✅ آرڈر ڈلیورڈ مارک ہو گیا!" : `✅ ${toUrduNumWordMobile(deliverNow)} سوٹ ڈلیور ہو گئے (${remSuits} باقی)`);
     if (navigator.onLine) runSyncNow(true);
 
     if (formatWaNumber(rec.phone)) {
       const sendWa = await showActionModal({
         title: "واٹس ایپ ڈلیوری رسید",
-        msg: `🎉 آرڈر کامیابی سے کسٹمر کے حوالے ہو گیا!\n\nکیا کسٹمر '${rec.cust_name}' کو وصولی و شکریہ کا واٹس ایپ میسج بھیجنا ہے؟`,
+        msg: `🎉 ${toUrduNumWordMobile(deliverNow)} ${rec.category_name || "سوٹ"} کامیابی سے کسٹمر کے حوالے ہو گئے!\n\nکیا کسٹمر '${rec.cust_name}' کو وصولی و شکریہ کا واٹس ایپ میسج بھیجنا ہے؟`,
         yesLabel: "ہاں، میسج بھیجیں 📱",
         noLabel: "صرف محفوظ کریں ✔️",
         yesClass: "btn-green"
       });
       if (sendWa) {
-        openStatusWhatsapp(rec);
+        openStatusWhatsapp(rec, partialMeta);
       }
       delete counterSettledSession[String(rec.serial_no || "").toUpperCase()];
     } else {

@@ -126,7 +126,7 @@
               <input id="fReturnDate" class="inp ltr" type="date" style="text-align: center;" />
             </div>
             <div>
-              <label class="field-lbl">سابقہ بقایا (پرانا)</label>
+              <label class="field-lbl">سابقہ بقایا (یاد دہانی)</label>
               <input id="fPrevDues" class="inp ltr" type="number" inputmode="numeric" min="0" placeholder="0" style="text-align: center; background:#451a03; color:#fde047; border-color:#f59e0b;" />
             </div>
           </div>
@@ -371,6 +371,33 @@
       <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px;">
         <button type="button" id="btnActionYes" class="btn btn-green" style="font-size: 14px; padding: 10px;">ہاں</button>
         <button type="button" id="btnActionNo" class="btn btn-outline" style="font-size: 14px; padding: 10px;">نہیں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PARTIAL DELIVERY QTY & PAYMENT MODAL -->
+  <div id="partialDeliverModal" class="note-modal-backdrop hidden">
+    <div class="action-modal-card" dir="rtl" style="max-width: 420px;">
+      <div style="font-size: 18px; font-weight: bold; color: #ffd700; margin-bottom: 6px;">📦 ڈلیوری تعداد اور وصولی</div>
+      <div id="pdInfoLine" style="font-size: 13.5px; color: #e2e8f0; margin-bottom: 10px;"></div>
+      <div id="pdQtyWrap" style="margin-bottom: 10px;">
+        <div id="pdQuickBtns" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin-bottom: 8px;"></div>
+        <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
+          <label style="font-size:13.5px; color:#7dd3fc; font-weight:bold;">یا تعداد لکھیں:</label>
+          <input id="pdQtyInput" class="inp ltr" type="number" inputmode="numeric" min="1" style="width:82px; text-align:center; padding:6px;" />
+        </div>
+      </div>
+      <div id="pdPaidBox" style="background:#07162c; border:1px solid #1e4976; border-radius:10px; padding:8px 10px; margin-bottom:10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <label style="font-size:13.5px; color:#fbbf24; font-weight:bold;">💵 آج وصول شدہ رقم:</label>
+          <input id="pdPaidInput" class="inp ltr" type="number" inputmode="numeric" min="0" placeholder="0" style="width:110px; text-align:center; padding:6px;" />
+        </div>
+        <div id="pdBalHint" style="font-size:12px; color:#7dd3fc; margin-top:4px; text-align:left;" dir="ltr"></div>
+      </div>
+      <div id="pdSummaryLine" style="font-size:13px; color:#86efac; font-weight:bold; margin-bottom:12px; min-height:20px;"></div>
+      <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px;">
+        <button type="button" id="btnPdConfirm" class="btn btn-green" style="font-size: 14px; padding: 10px;">ہاں، ڈلیور کریں 📦</button>
+        <button type="button" id="btnPdCancel" class="btn btn-outline" style="font-size: 14px; padding: 10px;">منسوخ</button>
       </div>
     </div>
   </div>
