@@ -1,4 +1,4 @@
-const CACHE_NAME = "libas-mobile-v30";
+const CACHE_NAME = "libas-mobile-v31";
 const APP_SHELL = [
   "./",
   "./index.html",

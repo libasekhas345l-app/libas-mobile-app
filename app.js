@@ -53,6 +53,7 @@
   let activeBatchId = null;
   let currentFamilyBatch = [];
   let cachedUdhaarActions = [];
+  let counterSettledSession = {};
 
   function resetBatchSession() {
     activeBatchId = `${cfg.shopCode}_B_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -959,7 +960,9 @@
       : "";
 
     if ($("stAddDueBox")) $("stAddDueBox").classList.add("hidden");
+    if ($("stSettleDueBox")) $("stSettleDueBox").classList.add("hidden");
     if ($("stPaymentStrip")) {
+      const canSettle = (famDuesVal > 0 || prevDuesVal > 0);
       $("stPaymentStrip").innerHTML = `
         <div class="st-pay-grid">
           <div class="st-pay-cell"><span class="st-pay-lbl">💰 کل بل</span><span class="st-pay-val">Rs. ${totVal.toLocaleString()}</span></div>
@@ -971,12 +974,16 @@
             <div style="font-weight:bold; color:${dueColor};">📒 کھاتہ بقایا (ادھار): <span class="ltr">Rs. ${prevDuesVal.toLocaleString()}</span></div>
             ${famDueLine}
           </div>
-          <button type="button" id="btnStOpenDue" class="btn btn-gold" style="width:auto; padding:5px 10px; font-size:12.5px;">💳 بقایا درج کریں</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${canSettle ? `<button type="button" id="btnStOpenSettle" class="btn btn-green" style="width:auto; padding:5px 9px; font-size:12px;">💰 وصول کریں</button>` : ""}
+            <button type="button" id="btnStOpenDue" class="btn btn-gold" style="width:auto; padding:5px 9px; font-size:12px;">💳 بقایا درج کریں</button>
+          </div>
         </div>
       `;
       const openDueBtn = $("btnStOpenDue");
       if (openDueBtn) {
         openDueBtn.onclick = () => {
+          if ($("stSettleDueBox")) $("stSettleDueBox").classList.add("hidden");
           const box = $("stAddDueBox");
           if (!box) return;
           const opening = box.classList.contains("hidden");
@@ -986,6 +993,31 @@
             if ($("stDueCollector")) $("stDueCollector").value = "";
             $("stDueNote").value = `سوٹ بقایا (${dispSer || r.cust_name})`;
             $("stDueAmount").focus();
+          }
+        };
+      }
+      const openSettleBtn = $("btnStOpenSettle");
+      if (openSettleBtn) {
+        openSettleBtn.onclick = () => {
+          if ($("stAddDueBox")) $("stAddDueBox").classList.add("hidden");
+          const sBox = $("stSettleDueBox");
+          if (!sBox) return;
+          const opening = sBox.classList.contains("hidden");
+          sBox.classList.toggle("hidden", !opening);
+          if (opening) {
+            const defPay = prevDuesVal > 0 ? prevDuesVal : famDuesVal;
+            $("stSettleAmount").value = defPay > 0 ? String(defPay) : "";
+            if ($("stSettleFamRow") && $("stSettleFamChk")) {
+              if (famDuesVal > prevDuesVal) {
+                $("stSettleFamRow").classList.remove("hidden");
+                $("stSettleFamLbl").textContent = `فیملی کا پورا بقایا (Rs. ${famDuesVal.toLocaleString()}) بھی ساتھ کلیئر کریں`;
+                $("stSettleFamChk").checked = (prevDuesVal <= 0);
+              } else {
+                $("stSettleFamRow").classList.add("hidden");
+                $("stSettleFamChk").checked = false;
+              }
+            }
+            $("stSettleAmount").focus();
           }
         };
       }
@@ -1069,8 +1101,24 @@
       const indivDue = dueInfo.indivDue;
       const famDue = dueInfo.familyDue;
       const colName = dueInfo.collectorName;
-      const colLine = colName ? `🤝 *وصول کنندہ:* ${colName}\n` : "";
-      const dueLine = indivDue > 0 ? `💳 *واجب الادا بقایا:* Rs. ${indivDue.toLocaleString()}\n` : "";
+      const serKey = String(r.serial_no || "").toUpperCase();
+      const settledInf = counterSettledSession[serKey] || null;
+      const settledVal = settledInf ? Number(settledInf.paid || 0) : 0;
+
+      let colLine = "";
+      if (colName) {
+        const colDisp = (colName.includes("کسٹمر") || (serDisp && colName.includes(serDisp)))
+          ? colName
+          : `کسٹمر ${cName} (${serDisp}) کا سوٹ ${colName} لے گیا`;
+        colLine = `🤝 *وصول کنندہ:* ${colDisp}\n`;
+      }
+      const settledLine = settledVal > 0 ? `💰 *وصول شدہ بقایا:* Rs. ${settledVal.toLocaleString()}\n` : "";
+      let dueLine = "";
+      if (settledVal > 0) {
+        dueLine = `💳 *باقی ماندہ بقایا:* ${indivDue <= 0 ? "مکمل کلیئر (صفر)" : `Rs. ${indivDue.toLocaleString()}`}\n`;
+      } else if (indivDue > 0) {
+        dueLine = `💳 *واجب الادا بقایا:* Rs. ${indivDue.toLocaleString()}\n`;
+      }
       const famLine = (indivDue > 0 && famDue > indivDue) ? `👨‍👩‍👦 *مجموعی فیملی بقایا:* Rs. ${famDue.toLocaleString()}\n` : "";
       const payTail = indivDue > 0 ? `\n\n${formatPaymentFooter()}` : "";
 
@@ -1084,6 +1132,7 @@
         `✂️ *تعداد وصولی:* ${qty} ${cat}\n` +
         `${colLine}` +
         `📅 *تاریخ وصولی:* ${todayFmt}\n` +
+        `${settledLine}` +
         `${dueLine}` +
         `${famLine}` +
         `━━━━━━━━━━━━━━━\n` +
@@ -1370,12 +1419,24 @@
         });
       } else if (actType === "settle") {
         let rem = amt;
+        const incFam = Boolean(des.__udhaar_include_family__);
+        const actPhone = normalizePhoneKey(act.phone);
         for (const item of byId) {
           if (rem <= 0) break;
           if (udhaarRowMatches(item, act.cust_name, act.phone, act.serial_no)) {
             const take = Math.min(item.amount, rem);
             item.amount = Math.max(0, item.amount - take);
             rem -= take;
+          }
+        }
+        if (incFam && rem > 0 && actPhone.length >= 7) {
+          for (const item of byId) {
+            if (rem <= 0) break;
+            if (item.amount > 0 && normalizePhoneKey(item.phone) === actPhone) {
+              const take = Math.min(item.amount, rem);
+              item.amount = Math.max(0, item.amount - take);
+              rem -= take;
+            }
           }
         }
       }
@@ -1425,9 +1486,10 @@
       if (isSameMember || (pIn && pIn.length >= 7 && pRow === pIn)) {
         famSum += amt;
       }
-      if (isSameMember && !collectorName && row.note && String(row.note).includes("وصول کنندہ:")) {
-        const after = String(row.note).split("وصول کنندہ:")[1].trim();
-        collectorName = after.split("—")[0].split("|")[0].trim();
+      if (isSameMember && !collectorName && row.note && (String(row.note).includes("وصول کنندہ:") || String(row.note).includes("لے گیا"))) {
+        let head = String(row.note).split("—")[0].split("|")[0].trim();
+        if (head.includes("وصول کنندہ:")) head = head.split("وصول کنندہ:")[1].trim();
+        collectorName = head;
       }
     });
 
@@ -1911,7 +1973,9 @@
       const dispSer = formatSerialDisplay(activeStatusRec.serial_no);
       const colName = ($("stDueCollector") && $("stDueCollector").value || "").trim();
       const baseNote = ($("stDueNote").value || "").trim() || `سوٹ بقایا (${dispSer || activeStatusRec.cust_name})`;
-      const note = colName ? `وصول کنندہ: ${colName} — ${baseNote}` : baseNote;
+      const note = colName
+        ? `کسٹمر ${activeStatusRec.cust_name} (${dispSer || "آرڈر"}) کا سوٹ ${colName} لے گیا — ${baseNote}`
+        : baseNote;
       const rec = {
         client_uid: `${cfg.shopCode}_UDHAAR_ADD_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         shop_code: cfg.shopCode,
@@ -1933,11 +1997,75 @@
         sync_status: "pending"
       };
       await window.MobileStore.putRecord(rec);
+      // صفر آرڈر بقایا تاکہ دوہری گنتی نہ ہو
+      activeStatusRec = {
+        ...activeStatusRec,
+        balance: 0,
+        designs: { ...(activeStatusRec.designs || {}), __balance__: 0 }
+      };
+      if (activeStatusRec.serial_no) {
+        await window.MobileStore.upsertCustomerSnapshots(cfg.shopCode, [activeStatusRec]);
+      }
+      delete counterSettledSession[String(activeStatusRec.serial_no || "").toUpperCase()];
       await loadMergedData();
       $("stAddDueBox").classList.add("hidden");
       openStatusInspector(activeStatusRec, true);
       renderUdhaarView();
       showToast(`✅ Rs. ${Math.round(amount).toLocaleString()} بقایا کھاتہ میں شامل ہو گیا!`);
+      if (navigator.onLine) runSyncNow(true);
+    };
+  }
+
+  if ($("btnStSettleCancel")) {
+    $("btnStSettleCancel").onclick = () => {
+      if ($("stSettleDueBox")) $("stSettleDueBox").classList.add("hidden");
+    };
+  }
+  if ($("btnStSettleSave")) {
+    $("btnStSettleSave").onclick = async () => {
+      if (!activeStatusRec) return;
+      const dueInfoBefore = lookupFamilyPendingDuesInfo(activeStatusRec.cust_name, activeStatusRec.phone, activeStatusRec.serial_no);
+      const incFam = Boolean(($("stSettleFamChk") && $("stSettleFamChk").checked) || dueInfoBefore.indivDue <= 0);
+      const cap = incFam ? dueInfoBefore.familyDue : dueInfoBefore.indivDue;
+      const rawAmt = Number($("stSettleAmount").value || 0);
+      if (rawAmt <= 0 || cap <= 0) {
+        showToast("براہ کرم درست وصول شدہ رقم درج کریں!", true);
+        return;
+      }
+      const paid = Math.min(Math.round(rawAmt), Math.round(cap));
+      const rec = {
+        client_uid: `${cfg.shopCode}_UDHAAR_SET_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        shop_code: cfg.shopCode,
+        serial_no: activeStatusRec.serial_no || "",
+        cust_name: activeStatusRec.cust_name || "",
+        phone: normalizePhoneKey(activeStatusRec.phone || ""),
+        category_name: "__UDHAAR__",
+        quantity: 1,
+        m_by: "ماسٹر",
+        measurements: {},
+        designs: {
+          __udhaar_action__: "settle",
+          __udhaar_amount__: paid,
+          __udhaar_include_family__: incFam,
+          __udhaar_note__: incFam ? "فیملی بقایا وصولی (اسٹیٹس کاؤنٹر)" : "وصولی (اسٹیٹس کاؤنٹر)",
+          __udhaar_date__: todayStr()
+        },
+        visit_date: todayStr(),
+        updated_ms: Date.now(),
+        sync_status: "pending"
+      };
+      await window.MobileStore.putRecord(rec);
+      await loadMergedData();
+      const dueAfter = lookupFamilyPendingDuesInfo(activeStatusRec.cust_name, activeStatusRec.phone, activeStatusRec.serial_no);
+      counterSettledSession[String(activeStatusRec.serial_no || "").toUpperCase()] = {
+        paid,
+        rem: dueAfter.indivDue,
+        famRem: dueAfter.familyDue
+      };
+      $("stSettleDueBox").classList.add("hidden");
+      openStatusInspector(activeStatusRec, true);
+      renderUdhaarView();
+      showToast(`✅ Rs. ${paid.toLocaleString()} بقایا وصول ہو گیا!`);
       if (navigator.onLine) runSyncNow(true);
     };
   }
@@ -1960,8 +2088,13 @@
     const delDt = cleanDateOnly(todayStr());
     const prevTrk = (rec.designs && rec.designs.__tracking__) || rec.tracking_status || {};
     const newTrk = { ...prevTrk, is_delivered: true, delivered_date: delDt };
-    rec.designs = { ...(rec.designs || {}), __tracking__: newTrk, __deliver_requested__: true };
+    const totVal = Math.round(Number(rec.total ?? (rec.designs && rec.designs.__total__) ?? 0));
+    const discVal = Math.round(Number(rec.discount ?? (rec.designs && rec.designs.__discount__) ?? 0));
+    const netAdv = totVal > 0 ? Math.max(0, totVal - discVal) : Math.round(Number(rec.advance ?? (rec.designs && rec.designs.__advance__) ?? 0));
+    rec.designs = { ...(rec.designs || {}), __tracking__: newTrk, __deliver_requested__: true, __balance__: 0, __advance__: netAdv };
     rec.tracking_status = newTrk;
+    rec.balance = 0;
+    rec.advance = netAdv;
     rec.deliver_requested = true;
     rec.updated_ms = Date.now();
     rec.sync_status = "pending";
@@ -1983,6 +2116,9 @@
       if (sendWa) {
         openStatusWhatsapp(rec);
       }
+      delete counterSettledSession[String(rec.serial_no || "").toUpperCase()];
+    } else {
+      delete counterSettledSession[String(rec.serial_no || "").toUpperCase()];
     }
   };
   $("syncStatusPill").onclick = () => runSyncNow(false);
