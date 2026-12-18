@@ -221,6 +221,9 @@
             <div style="font-size:13.5px; font-weight:bold; color:#ffd700; margin-bottom:6px;">💳 بقایا / ادھار کھاتہ میں درج کریں</div>
             <div style="display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-bottom: 8px;">
               <input id="stDueAmount" class="inp ltr" type="number" inputmode="numeric" min="1" placeholder="بقایا رقم *" style="text-align:center;" />
+              <input id="stDueCollector" class="inp inp-urdu" placeholder="🤝 وصول کنندہ (اگر خود نہ ہو)" />
+            </div>
+            <div style="margin-bottom: 8px;">
               <input id="stDueNote" class="inp inp-urdu" placeholder="تفصیل / نوٹ" />
             </div>
             <div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px;">
@@ -360,6 +363,7 @@
 
   <script src="./categories.js"></script>
   <script src="./parchi.js"></script>
+  <script src="./name_suggest.js"></script>
   <script src="./sync.js"></script>
   <script src="./app.js"></script>
 </body>

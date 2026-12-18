@@ -1077,3 +1077,71 @@ html, body {
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
   box-sizing: border-box;
 }
+
+.name-sug-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.name-sug-box {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  margin-top: 4px;
+  background: #0b1d3a;
+  border: 2px solid var(--cyan);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.name-sug-hdr {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: bold;
+  color: var(--cyan);
+  padding: 2px 6px 5px;
+  border-bottom: 1px solid #1e4976;
+  margin-bottom: 4px;
+}
+
+.name-sug-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.name-sug-btn {
+  border: 1px solid #335c85;
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-weight: bold;
+  cursor: pointer;
+  color: #ffffff;
+  text-align: center;
+}
+
+.name-sug-btn.en {
+  background: #102a43;
+  font-family: Arial, sans-serif;
+  font-size: 13.5px;
+  direction: ltr;
+}
+
+.name-sug-btn.ur {
+  background: #12355b;
+  font-family: inherit;
+  font-size: 15px;
+  color: #ffd700;
+}
+
+.name-sug-btn:active {
+  background: var(--gold);
+  color: #000000;
+}

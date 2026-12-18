@@ -1,10 +1,11 @@
-const CACHE_NAME = "libas-mobile-v29";
+const CACHE_NAME = "libas-mobile-v30";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./categories.js",
   "./parchi.js",
+  "./name_suggest.js",
   "./sync.js",
   "./app.js",
   "./manifest.webmanifest",

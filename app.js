@@ -945,13 +945,18 @@
     const advVal = Math.round(Number(r.advance ?? dObj.__advance__ ?? 0));
     const discVal = Math.round(Number(r.discount ?? dObj.__discount__ ?? 0));
     const balVal = Math.round(Number(r.balance ?? dObj.__balance__ ?? Math.max(0, totVal - discVal - advVal)));
-    const prevDuesVal = lookupCustomerPendingDues(r.cust_name, r.phone, r.serial_no);
+    const dueInfo = lookupFamilyPendingDuesInfo(r.cust_name, r.phone, r.serial_no);
+    const prevDuesVal = dueInfo.indivDue;
+    const famDuesVal = dueInfo.familyDue;
     const balBadge = (balVal <= 0 && totVal > 0)
       ? `<span class="st-pay-val" style="color:#6ee7b7;">✅ مکمل (0)</span>`
       : (balVal <= 0
         ? `<span class="st-pay-val" style="color:#6ee7b7;">Rs. 0</span>`
         : `<span class="st-pay-val" style="color:#ffd700;">Rs. ${balVal.toLocaleString()}</span>`);
-    const dueColor = prevDuesVal > 0 ? "#fca5a5" : "#94a3b8";
+    const dueColor = prevDuesVal > 0 ? "#fca5a5" : (famDuesVal > 0 ? "#fbbf24" : "#94a3b8");
+    const famDueLine = (famDuesVal > prevDuesVal)
+      ? `<div style="font-size:12px; color:#fbbf24; margin-top:2px;">👨‍👩‍👦 فیملی کل بقایا (دیگر ممبرز سمیت): <span class="ltr">Rs. ${famDuesVal.toLocaleString()}</span></div>`
+      : "";
 
     if ($("stAddDueBox")) $("stAddDueBox").classList.add("hidden");
     if ($("stPaymentStrip")) {
@@ -962,7 +967,10 @@
           <div class="st-pay-cell"><span class="st-pay-lbl">📌 آرڈر بقایا</span>${balBadge}</div>
         </div>
         <div class="st-pay-due-row">
-          <div style="font-weight:bold; color:${dueColor};">📒 کھاتہ بقایا (ادھار): <span class="ltr">Rs. ${prevDuesVal.toLocaleString()}</span></div>
+          <div>
+            <div style="font-weight:bold; color:${dueColor};">📒 کھاتہ بقایا (ادھار): <span class="ltr">Rs. ${prevDuesVal.toLocaleString()}</span></div>
+            ${famDueLine}
+          </div>
           <button type="button" id="btnStOpenDue" class="btn btn-gold" style="width:auto; padding:5px 10px; font-size:12.5px;">💳 بقایا درج کریں</button>
         </div>
       `;
@@ -975,6 +983,7 @@
           box.classList.toggle("hidden", !opening);
           if (opening) {
             $("stDueAmount").value = balVal > 0 ? String(balVal) : "";
+            if ($("stDueCollector")) $("stDueCollector").value = "";
             $("stDueNote").value = `سوٹ بقایا (${dispSer || r.cust_name})`;
             $("stDueAmount").focus();
           }
@@ -1056,6 +1065,15 @@
 
     let msg = "";
     if (trk.isDelivered) {
+      const dueInfo = lookupFamilyPendingDuesInfo(r.cust_name, r.phone, r.serial_no);
+      const indivDue = dueInfo.indivDue;
+      const famDue = dueInfo.familyDue;
+      const colName = dueInfo.collectorName;
+      const colLine = colName ? `🤝 *وصول کنندہ:* ${colName}\n` : "";
+      const dueLine = indivDue > 0 ? `💳 *واجب الادا بقایا:* Rs. ${indivDue.toLocaleString()}\n` : "";
+      const famLine = (indivDue > 0 && famDue > indivDue) ? `👨‍👩‍👦 *مجموعی فیملی بقایا:* Rs. ${famDue.toLocaleString()}\n` : "";
+      const payTail = indivDue > 0 ? `\n\n${formatPaymentFooter()}` : "";
+
       msg =
         `🌸 *محترم ${cName} صاحب!*\n` +
         `السلام علیکم ورحمۃ اللہ وبرکاتہ\n\n` +
@@ -1064,12 +1082,15 @@
         `━━━━━━━━━━━━━━━\n` +
         `📌 *سیریل نمبر:* ${serDisp}\n` +
         `✂️ *تعداد وصولی:* ${qty} ${cat}\n` +
+        `${colLine}` +
         `📅 *تاریخ وصولی:* ${todayFmt}\n` +
+        `${dueLine}` +
+        `${famLine}` +
         `━━━━━━━━━━━━━━━\n` +
         `ہماری دلی کوشش ہوتی ہے کہ آپ کو بہترین نفاست اور شاندار فٹنگ فراہم کریں۔ امید ہے کہ آپ کو ہمارا کام پسند آئے گا۔\n\n` +
         `کسی بھی قسم کی تبدیلی یا رائے کے لیے ہم ہمیشہ حاضر ہیں۔ دوبارہ تشریف آوری کے منتظر!\n\n` +
         `جزاکم اللہ خیراً،\n` +
-        `*${shop}* ✨`;
+        `*${shop}* ✨${payTail}`;
     } else {
       const itemText = qty > 1
         ? `آپ کے تمام *${qty} ${cat}* (سیریل نمبر: *${serDisp}*) سل کر مکمل تیار اور پریس ہو چکے ہیں۔`
@@ -1387,6 +1408,34 @@
     // Fallback to snapshot record previous_dues if present
     const hit = cachedMergedRecords.find((r) => udhaarRowMatches(r, custName, phone, serialNo) && Number(r.previous_dues || 0) > 0);
     return hit ? Math.round(Number(hit.previous_dues || 0)) : 0;
+  }
+
+  function lookupFamilyPendingDuesInfo(custName, phone, serialNo) {
+    const indivDue = lookupCustomerPendingDues(custName, phone, serialNo);
+    const list = getEffectiveUdhaarList();
+    const pIn = normalizePhoneKey(phone);
+    let famSum = 0;
+    let collectorName = "";
+
+    list.forEach((row) => {
+      const amt = Number(row.amount || 0);
+      if (amt <= 0) return;
+      const pRow = normalizePhoneKey(row.phone);
+      const isSameMember = udhaarRowMatches(row, custName, phone, serialNo);
+      if (isSameMember || (pIn && pIn.length >= 7 && pRow === pIn)) {
+        famSum += amt;
+      }
+      if (isSameMember && !collectorName && row.note && String(row.note).includes("وصول کنندہ:")) {
+        const after = String(row.note).split("وصول کنندہ:")[1].trim();
+        collectorName = after.split("—")[0].split("|")[0].trim();
+      }
+    });
+
+    return {
+      indivDue,
+      familyDue: Math.max(indivDue, Math.round(famSum)),
+      collectorName
+    };
   }
 
   function applyAutoPrevDuesToForm() {
@@ -1860,7 +1909,9 @@
         return;
       }
       const dispSer = formatSerialDisplay(activeStatusRec.serial_no);
-      const note = ($("stDueNote").value || "").trim() || `سوٹ بقایا (${dispSer || activeStatusRec.cust_name})`;
+      const colName = ($("stDueCollector") && $("stDueCollector").value || "").trim();
+      const baseNote = ($("stDueNote").value || "").trim() || `سوٹ بقایا (${dispSer || activeStatusRec.cust_name})`;
+      const note = colName ? `وصول کنندہ: ${colName} — ${baseNote}` : baseNote;
       const rec = {
         client_uid: `${cfg.shopCode}_UDHAAR_ADD_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         shop_code: cfg.shopCode,
@@ -2205,6 +2256,24 @@
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  if (window.NameSuggest && typeof window.NameSuggest.attachNameAutocomplete === "function") {
+    const getKnownNames = () => {
+      const seen = new Set();
+      const out = [];
+      (cachedMergedRecords || []).forEach((r) => {
+        const n = String((r && r.cust_name) || "").trim();
+        if (n && n !== "کسٹمر" && !seen.has(n)) {
+          seen.add(n);
+          out.push(n);
+        }
+      });
+      return out;
+    };
+    window.NameSuggest.attachNameAutocomplete($("fName"), getKnownNames, () => applyAutoPrevDuesToForm());
+    window.NameSuggest.attachNameAutocomplete($("uAddName"), getKnownNames);
+    window.NameSuggest.attachNameAutocomplete($("stDueCollector"), getKnownNames);
   }
 
   applyHeader();
