@@ -18,6 +18,7 @@
           if (!parsed.sbKey) parsed.sbKey = DEFAULT_CLOUD_SB_KEY;
           if (!parsed.accessToken) parsed.accessToken = "LIBAS2026";
         }
+        if (!parsed.waApp) parsed.waApp = "w4b";
         return parsed;
       }
     } catch (_) {}
@@ -26,9 +27,69 @@
       shopName: "لباسِ خاص ٹیلرز",
       pin: "1234",
       accessToken: "LIBAS2026",
+      waApp: "w4b",
       sbUrl: DEFAULT_CLOUD_SB_URL,
       sbKey: DEFAULT_CLOUD_SB_KEY
     };
+  }
+
+  function normalizeMeasurementsOrder(measObj, catName) {
+    const src = (measObj && typeof measObj === "object") ? measObj : {};
+    const rawCat = String(catName || "سوٹ").trim() || "سوٹ";
+    const baseCat = (rawCat.includes("بچگانہ") || rawCat === "شلوار قمیض") ? "سوٹ" : rawCat;
+    const defs = window.TAILOR_CATEGORIES || {};
+    const fields = ((defs[rawCat] || defs[baseCat] || defs["سوٹ"]) || {}).fields || [];
+    const out = {};
+    fields.forEach((f) => {
+      if (Object.prototype.hasOwnProperty.call(src, f) && String(src[f] ?? "").trim() !== "") {
+        out[f] = src[f];
+      }
+    });
+    Object.keys(src).forEach((k) => {
+      const ks = String(k || "").trim();
+      if (ks && !Object.prototype.hasOwnProperty.call(out, ks) && String(src[k] ?? "").trim() !== "") {
+        out[ks] = src[k];
+      }
+    });
+    return out;
+  }
+
+  function buildWhatsAppLaunchUrl(waNum, msgText) {
+    const num = String(waNum || "").replace(/\D+/g, "");
+    const encoded = encodeURIComponent(String(msgText || ""));
+    const httpsUrl = `https://wa.me/${num}?text=${encoded}`;
+    const mode = (cfg && cfg.waApp) || "w4b";
+    const isAndroid = /Android/i.test(navigator.userAgent || "");
+    if (isAndroid && (mode === "w4b" || mode === "whatsapp")) {
+      const pkg = mode === "whatsapp" ? "com.whatsapp" : "com.whatsapp.w4b";
+      return {
+        url: `intent://send?phone=${num}&text=${encoded}#Intent;scheme=whatsapp;package=${pkg};S.browser_fallback_url=${encodeURIComponent(httpsUrl)};end`,
+        isIntent: true,
+        fallback: httpsUrl
+      };
+    }
+    return { url: httpsUrl, isIntent: false, fallback: httpsUrl };
+  }
+
+  function openWhatsAppUrl(waNum, msgText) {
+    const num = String(waNum || "").replace(/\D+/g, "");
+    if (!num) {
+      showToast("کسٹمر کا موبائل نمبر درج نہیں ہے!", true);
+      return null;
+    }
+    const launch = buildWhatsAppLaunchUrl(num, msgText);
+    if (launch.isIntent) {
+      const a = document.createElement("a");
+      a.href = launch.url;
+      a.rel = "noopener";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { try { a.remove(); } catch (_) {} }, 150);
+    } else {
+      window.open(launch.url, "_blank");
+    }
+    return launch;
   }
 
   function saveCfg(cfg) {
@@ -533,6 +594,11 @@
     }
     cachedUdhaarActions = pendingUdhaar;
     cachedMergedRecords = Array.from(byKey.values()).sort((a, b) => recordSortMs(b) - recordSortMs(a));
+    cachedMergedRecords.forEach((r) => {
+      if (r && r.measurements) {
+        r.measurements = normalizeMeasurementsOrder(r.measurements, r.category_name);
+      }
+    });
     return { mobileRecs, snapCusts, merged: cachedMergedRecords };
   }
 
@@ -1231,7 +1297,7 @@
         `${recText}\n\n` +
         `شکریہ! *${shop}*`;
     }
-    window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`, "_blank");
+    openWhatsAppUrl(waNum, msg);
   }
 
   function escHtml(val) {
@@ -1243,7 +1309,8 @@
 
   function renderPreviewPaper(rec) {
     const shopTitle = cfg.shopName || SHOP_PRESETS[cfg.shopCode] || "لباسِ خاص ٹیلرز";
-    const mEntries = Object.entries(rec.measurements || {}).filter(([, v]) => String(v || "").trim() !== "");
+    const orderedMeas = normalizeMeasurementsOrder(rec.measurements || {}, rec.category_name);
+    const mEntries = Object.entries(orderedMeas).filter(([, v]) => String(v || "").trim() !== "");
     const mCells = mEntries.map(([k, v]) => `
       <div class="preview-meas-cell">
         <div class="lbl">${escHtml(k)}</div>
@@ -1474,8 +1541,7 @@
     const text = (Array.isArray(batchItems) && batchItems.length > 1)
       ? formatFamilyBookingWaText(batchItems)
       : formatSingleBookingWaText(rec);
-    const url = `https://wa.me/${waNum}?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank");
+    openWhatsAppUrl(waNum, text);
   }
 
   function getEffectiveUdhaarList() {
@@ -1674,7 +1740,7 @@
             `📅 *تاریخ وصولی:* ${formatDisplayDateClean("")}\n\n` +
             `بروقت ادائیگی اور اعتماد کا بے حد شکریہ! جزاکم اللہ خیراً۔\n\n` +
             `*${shop}* ✨\n\n${formatPaymentFooter()}`;
-          window.open(`https://wa.me/${formatWaNumber(d.phone)}?text=${encodeURIComponent(msg)}`, "_blank");
+          openWhatsAppUrl(formatWaNumber(d.phone), msg);
         }
       };
       card.querySelector(".btn-u-wa").onclick = () => {
@@ -1694,7 +1760,7 @@
           `براہِ کرم سہولت کے مطابق بقایا رقم جمع کروا کر کھاتہ کلیئر فرما لیں۔\n\n` +
           `بہت شکریہ،\n` +
           `*${shop}* ✨\n\n${formatPaymentFooter()}`;
-        window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`, "_blank");
+        openWhatsAppUrl(waNum, msg);
       };
       listBox.appendChild(card);
     });
@@ -1868,6 +1934,7 @@
     $("cfgAccessToken").value = cfg.accessToken || "";
     $("cfgSbUrl").value = cfg.sbUrl || "";
     $("cfgSbKey").value = cfg.sbKey || "";
+    if ($("cfgWaApp")) $("cfgWaApp").value = cfg.waApp || "w4b";
   }
 
   // Event Wiring
@@ -2592,6 +2659,7 @@
     cfg.accessToken = ($("cfgAccessToken").value || "").trim();
     cfg.sbUrl = ($("cfgSbUrl").value || "").trim();
     cfg.sbKey = ($("cfgSbKey").value || "").trim();
+    cfg.waApp = $("cfgWaApp") ? ($("cfgWaApp").value || "w4b") : (cfg.waApp || "w4b");
     saveCfg(cfg);
     applyHeader();
     refreshDashboard();

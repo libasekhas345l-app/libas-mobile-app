@@ -410,7 +410,8 @@
     const mBy = rec.m_by || dObj.m_by || "ماسٹر";
 
     // Ordered Measurements (right side panel)
-    const catDef = (window.TAILOR_CATEGORIES && window.TAILOR_CATEGORIES[cat]) || (window.TAILOR_CATEGORIES && window.TAILOR_CATEGORIES["سوٹ"]);
+    const baseCat = cat.includes("بچگانہ") || cat === "شلوار قمیض" ? "سوٹ" : cat;
+    const catDef = (window.TAILOR_CATEGORIES && (window.TAILOR_CATEGORIES[cat] || window.TAILOR_CATEGORIES[baseCat] || window.TAILOR_CATEGORIES["سوٹ"]));
     const baseFields = (catDef && catDef.fields) || [];
     const meas = rec.measurements || {};
     const orderedKeys = [];

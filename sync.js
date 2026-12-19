@@ -237,10 +237,26 @@
     if (pullRes.ok) {
       const rawSnaps = await pullRes.json();
       const snaps = [];
+      const orderSnapMeas = (mObj, cat) => {
+        if (!mObj || typeof mObj !== "object") return {};
+        const c = String(cat || "سوٹ").trim();
+        const bc = (c.includes("بچگانہ") || c === "شلوار قمیض") ? "سوٹ" : c;
+        const defs = window.TAILOR_CATEGORIES || {};
+        const fields = ((defs[c] || defs[bc] || defs["سوٹ"]) || {}).fields || [];
+        const out = {};
+        for (const f of fields) {
+          if (Object.prototype.hasOwnProperty.call(mObj, f)) out[f] = mObj[f];
+        }
+        for (const k of Object.keys(mObj)) {
+          if (!Object.prototype.hasOwnProperty.call(out, k)) out[k] = mObj[k];
+        }
+        return out;
+      };
       for (const s of rawSnaps) {
         if (s && s.serial_no === "__SHOP_CONFIG__") {
           if (s.designs && typeof s.designs === "object") snapshotShopConfig = s.designs;
         } else {
+          if (s && s.measurements) s.measurements = orderSnapMeas(s.measurements, s.category_name);
           snaps.push(s);
         }
       }
