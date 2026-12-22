@@ -558,7 +558,7 @@
     const W = 760;
     const pad = 18;
     const hdrH = 148;
-    const footH = 8;
+    const footH = 26;
     const H = pad * 2 + hdrH + bodyH + footH;
 
     const canvas = document.createElement("canvas");
@@ -721,6 +721,24 @@
           }
         });
       }
+    }
+
+    // Subtle developer credit footer at the bottom of shared slip
+    const devCredit = String(opts.footerCredit || "App Developed By: Hasham Khan 0345-9684102").trim();
+    if (devCredit) {
+      const footY = pad + hdrH + bodyH;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(innerL, footY + 3);
+      ctx.lineTo(innerR, footY + 3);
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 12px Arial, sans-serif";
+      ctx.fillText(devCredit, W / 2, footY + 15);
     }
 
     return new Promise((resolve, reject) => {
