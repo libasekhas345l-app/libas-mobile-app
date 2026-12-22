@@ -558,7 +558,7 @@
     const W = 760;
     const pad = 18;
     const hdrH = 148;
-    const footH = 42;
+    const footH = 8;
     const H = pad * 2 + hdrH + bodyH + footH;
 
     const canvas = document.createElement("canvas");
@@ -722,13 +722,6 @@
         });
       }
     }
-
-    // Footer
-    const footY = H - pad - footH / 2;
-    ctx.fillStyle = "#1e293b";
-    ctx.textAlign = "center";
-    ctx.font = "bold 15px Arial, sans-serif";
-    ctx.fillText(`${shopTitle}  •  WhatsApp: ${shopPhone}`, W / 2, footY);
 
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => {
