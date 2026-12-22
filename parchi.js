@@ -515,5 +515,228 @@
     `;
   }
 
-  window.ParchiRenderer = { renderParchiHtml, buildGridData, parseDesignText };
+  async function renderShareSlipPngBlob(rec, opts = {}) {
+    const shopTitle = String(opts.shopTitle || "لباسِ خاص ٹیلرز").trim();
+    const shopPhone = String(opts.shopPhone || "0345-9684102").trim();
+    const dispSer = String(opts.dispSerial || rec.serial_no || "نیا").trim();
+    const dObj = rec.designs || {};
+    const cat = String(rec.category_name || "سوٹ").trim() || "سوٹ";
+    const qty = String(rec.quantity || dObj.quantity || 1);
+
+    const baseCat = cat.includes("بچگانہ") || cat === "شلوار قمیض" ? "سوٹ" : cat;
+    const catDef = window.TAILOR_CATEGORIES && (window.TAILOR_CATEGORIES[cat] || window.TAILOR_CATEGORIES[baseCat] || window.TAILOR_CATEGORIES["سوٹ"]);
+    const baseFields = (catDef && catDef.fields) || [];
+    const meas = rec.measurements || {};
+    const orderedKeys = [];
+    baseFields.forEach((f) => orderedKeys.push(f));
+    Object.keys(meas).forEach((k) => {
+      if (String(k).trim() && !orderedKeys.includes(k) && String(meas[k] || "").trim()) orderedKeys.push(k);
+    });
+    const measRowsCount = Math.max(orderedKeys.length, 7);
+
+    const gridData = buildGridData(dObj, cat);
+    const maxR = Math.max(2, ...Object.keys(gridData).map((k) => parseInt(k.split(",")[0], 10)));
+    const gridRowsCount = maxR + 1;
+
+    // Preload icon images cleanly with timeout fallback
+    const iconCache = {};
+    const iconFiles = new Set();
+    Object.values(gridData).forEach((arr) => (arr || []).forEach((it) => { if (it.iconFile) iconFiles.add(it.iconFile); }));
+    await Promise.all(Array.from(iconFiles).map((fName) => new Promise((resolve) => {
+      const img = new Image();
+      let done = false;
+      const fin = () => { if (!done) { done = true; resolve(); } };
+      const tm = setTimeout(fin, 1800);
+      img.onload = () => { clearTimeout(tm); iconCache[fName] = img; fin(); };
+      img.onerror = () => { clearTimeout(tm); fin(); };
+      img.src = ICONS_BASE + encodeURIComponent(fName);
+    })));
+
+    const rowHMeas = 44;
+    const rowHGrid = 124;
+    const bodyH = Math.max(measRowsCount * rowHMeas + 24, gridRowsCount * rowHGrid + 16);
+    const W = 760;
+    const pad = 18;
+    const hdrH = 148;
+    const footH = 42;
+    const H = pad * 2 + hdrH + bodyH + footH;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    // White sheet background & crisp border
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+
+    // Header row: LIBAS E KHAS (left) & Shop Urdu Title (right)
+    const innerL = pad + 14;
+    const innerR = W - pad - 14;
+    ctx.fillStyle = "#000000";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.font = "900 28px Arial, sans-serif";
+    ctx.fillText("LIBAS E KHAS", innerL, pad + 32);
+
+    ctx.textAlign = "right";
+    ctx.font = 'bold 34px "Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", Arial, sans-serif';
+    ctx.fillText(shopTitle, innerR, pad + 30);
+
+    // Divider 1
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pad, pad + 60);
+    ctx.lineTo(W - pad, pad + 60);
+    ctx.stroke();
+
+    // Shop Phone Bar (no booking/return dates)
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillRect(innerL, pad + 68, innerR - innerL, 30);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(innerL, pad + 68, innerR - innerL, 30);
+    ctx.fillStyle = "#0f172a";
+    ctx.textAlign = "center";
+    ctx.font = "bold 17px Arial, sans-serif";
+    ctx.fillText(`WhatsApp / Call: ${shopPhone}`, W / 2, pad + 83);
+
+    // Customer Info row: Name, Serial, Category(Qty)
+    const infoY = pad + 124;
+    ctx.fillStyle = "#000000";
+    ctx.textAlign = "right";
+    ctx.font = 'bold 22px "Jameel Noori Nastaleeq", Arial, sans-serif';
+    ctx.fillText(`نام: ${String(rec.cust_name || "").trim()}`, innerR, infoY);
+
+    ctx.textAlign = "center";
+    ctx.font = "bold 20px Arial, sans-serif";
+    ctx.fillText(`سیریل: ${dispSer}`, W / 2 - 20, infoY);
+
+    ctx.textAlign = "left";
+    ctx.font = 'bold 20px "Jameel Noori Nastaleeq", Arial, sans-serif';
+    ctx.fillText(`${cat} (${qty})`, innerL, infoY);
+
+    // Divider 2
+    const bodyTop = pad + hdrH;
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(pad, bodyTop);
+    ctx.lineTo(W - pad, bodyTop);
+    ctx.stroke();
+
+    // Main columns: Left = Design Icons Grid, Right = Ordered Measurements
+    const measColW = 240;
+    const gapCols = 10;
+    const measX = W - pad - 10 - measColW;
+    const gridX = pad + 10;
+    const gridW = measX - gapCols - gridX;
+    const panelTop = bodyTop + 10;
+    const panelH = bodyH - 18;
+
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gridX, panelTop, gridW, panelH);
+    ctx.strokeRect(measX, panelTop, measColW, panelH);
+
+    // Draw ordered measurement rows on Right
+    for (let i = 0; i < measRowsCount; i++) {
+      const k = orderedKeys[i] || "";
+      const v = k ? String(meas[k] || "").trim() : "";
+      const cy = panelTop + 14 + i * rowHMeas + rowHMeas / 2;
+      if (k) {
+        ctx.fillStyle = "#000000";
+        ctx.textAlign = "right";
+        ctx.font = 'bold 21px "Jameel Noori Nastaleeq", Arial, sans-serif';
+        ctx.fillText(`${k} :`, measX + measColW - 12, cy);
+
+        const boxW = 92;
+        const boxH = 32;
+        const boxX = measX + 12;
+        const boxY = cy - boxH / 2;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+        ctx.fillStyle = "#000000";
+        ctx.textAlign = "center";
+        ctx.font = "bold 20px Arial, sans-serif";
+        ctx.fillText(v, boxX + boxW / 2, cy + 1);
+      }
+    }
+
+    // Draw 4x3 Design Icons Grid on Left
+    const cellW = gridW / 3;
+    const cellH = panelH / gridRowsCount;
+    for (let r = 0; r < gridRowsCount; r++) {
+      for (let c = 0; c < 3; c++) {
+        const cx = gridX + c * cellW;
+        const cy = panelTop + r * cellH;
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx, cy, cellW, cellH);
+
+        const items = gridData[`${r},${c}`] || [];
+        if (!items.length) continue;
+        const isMulti = items.length > 1;
+        const subW = cellW / items.length;
+        items.forEach((it, idx) => {
+          const sx = cx + idx * subW + subW / 2;
+          ctx.fillStyle = "#000000";
+          ctx.textAlign = "center";
+          ctx.font = isMulti
+            ? 'bold 15px "Jameel Noori Nastaleeq", Arial, sans-serif'
+            : 'bold 19px "Jameel Noori Nastaleeq", Arial, sans-serif';
+          ctx.fillText(String(it.txt || ""), sx, cy + 20, subW - 6);
+
+          const img = it.iconFile ? iconCache[it.iconFile] : null;
+          if (img) {
+            const bName = it.iconFile.toLowerCase();
+            const isWStyle = (cat.includes("واسکٹ") || cat.includes("کوٹ")) && (
+              (r === 0 && c === 0) ||
+              ["w_bain", "w_v_", "w_gol_gala", "w_u_", "w_three", "w_coat_collar", "w_shawl", "w_angrakha", "w_cross", "coat_1", "coat_2", "coat_3", "coat_shawl", "coat_double", "coat_prince", "coat_sherwani"].some((x) => bName.includes(x))
+            );
+            const isPStyle = cat.includes("پینٹ") && (
+              (r === 0 && c === 0) ||
+              ["pant_plain_front", "pant_single_pleat", "pant_double_pleat", "pant_karli_pleat"].some((x) => bName.includes(x))
+            );
+            const iw = isWStyle ? 72 : (isPStyle ? 46 : (isMulti ? 32 : 46));
+            const ih = isWStyle ? 78 : (isPStyle ? 84 : (isMulti ? 32 : 46));
+            ctx.drawImage(img, sx - iw / 2, cy + 36, iw, ih);
+          }
+
+          const numParts = [it.leftNum, it.rightNum].filter(Boolean).join(" / ");
+          if (numParts) {
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "bold 14px Arial, sans-serif";
+            ctx.fillText(numParts, sx, cy + cellH - 22, subW - 6);
+          }
+          if (it.note) {
+            ctx.fillStyle = "#334155";
+            ctx.font = 'bold 13px "Jameel Noori Nastaleeq", Arial, sans-serif';
+            ctx.fillText(String(it.note), sx, cy + cellH - 8, subW - 6);
+          }
+        });
+      }
+    }
+
+    // Footer
+    const footY = H - pad - footH / 2;
+    ctx.fillStyle = "#1e293b";
+    ctx.textAlign = "center";
+    ctx.font = "bold 15px Arial, sans-serif";
+    ctx.fillText(`${shopTitle}  •  WhatsApp: ${shopPhone}`, W / 2, footY);
+
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("تصویر نہیں بن سکی"));
+      }, "image/png");
+    });
+  }
+
+  window.ParchiRenderer = { renderParchiHtml, renderShareSlipPngBlob, buildGridData, parseDesignText };
 })();

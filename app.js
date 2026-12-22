@@ -2584,6 +2584,59 @@
     $("recordDetailCard").classList.add("hidden");
     openPrintPreview(activeDetailRec, false, true);
   };
+  if ($("btnShareParchiImg")) {
+    $("btnShareParchiImg").onclick = async () => {
+      if (!activeDetailRec || !window.ParchiRenderer || !window.ParchiRenderer.renderShareSlipPngBlob) return;
+      const r = activeDetailRec;
+      const btn = $("btnShareParchiImg");
+      const origTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "تیاری...";
+      try {
+        const shopTitle = cfg.shopName || SHOP_PRESETS[cfg.shopCode] || "لباسِ خاص ٹیلرز";
+        const shopPhone = (cfg.billingConfig && cfg.billingConfig.shop_phone) || "0345-9684102";
+        const dispSer = formatSerialDisplay(r.serial_no) || "نیا";
+        const blob = await window.ParchiRenderer.renderShareSlipPngBlob(r, { shopTitle, shopPhone, dispSerial: dispSer });
+        const safeName = String(r.cust_name || "naap").replace(/[^\w\u0600-\u06FF-]+/g, "_").slice(0, 28) || "naap";
+        const fileName = `slip_${dispSer || "ID"}_${safeName}.png`;
+        const file = new File([blob], fileName, { type: "image/png" });
+
+        let shared = false;
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: shopTitle,
+              text: `${shopTitle} (${shopPhone}) — ${r.cust_name || ""}`
+            });
+            shared = true;
+            showToast("✅ پرچی تصویر شیئر ہو گئی!");
+          } catch (e) {
+            if (e && e.name === "AbortError") {
+              return;
+            }
+          }
+        }
+        if (!shared) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try { a.remove(); URL.revokeObjectURL(url); } catch (_) {}
+          }, 1000);
+          showToast("✅ پرچی تصویر ڈاؤن لوڈ ہو گئی — واٹس ایپ میں اٹیچ کر کے بھیجیں!");
+        }
+      } catch (err) {
+        showToast("تصویر بنانے میں خرابی: " + ((err && err.message) || err), true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origTxt;
+      }
+    };
+  }
 
   $("btnSendPrintToLaptop").onclick = async () => {
     if (!activePreviewRec) return;
