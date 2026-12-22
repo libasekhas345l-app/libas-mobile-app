@@ -552,19 +552,54 @@
       img.src = ICONS_BASE + encodeURIComponent(fName);
     })));
 
-    const rowHMeas = 44;
-    const rowHGrid = 124;
-    const bodyH = Math.max(measRowsCount * rowHMeas + 24, gridRowsCount * rowHGrid + 16);
+    const cNote = String(dObj.__cutter_note__ || "").trim();
+    const wNote = String(dObj.__tailor_note__ || "").trim();
     const W = 760;
     const pad = 18;
     const hdrH = 148;
     const footH = 26;
-    const H = pad * 2 + hdrH + bodyH + footH;
+    const measColW = 240;
+    const gapCols = 10;
+    const gridWEst = (W - pad - 10 - measColW) - gapCols - (pad + 10);
 
     const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const noteFont = 'bold 17px "Jameel Noori Nastaleeq", Arial, sans-serif';
+    ctx.font = noteFont;
+    const wrapNoteLine = (prefix, rawTxt) => {
+      const out = [];
+      const maxW = gridWEst - 20;
+      const paras = String(rawTxt || "").split(/\r?\n/);
+      paras.forEach((p, idxP) => {
+        const clean = p.trim();
+        if (!clean && idxP > 0) return;
+        const words = (idxP === 0 ? `${prefix} ${clean}` : clean).split(/\s+/).filter(Boolean);
+        let cur = "";
+        for (const wd of words) {
+          const cand = cur ? `${cur} ${wd}` : wd;
+          if (cur && ctx.measureText(cand).width > maxW) {
+            out.push(cur);
+            cur = wd;
+          } else {
+            cur = cand;
+          }
+        }
+        if (cur) out.push(cur);
+      });
+      return out;
+    };
+    const noteLines = [];
+    if (cNote) noteLines.push(...wrapNoteLine("برائے کٹر:", cNote));
+    if (wNote) noteLines.push(...wrapNoteLine("برائے کاریگر:", wNote));
+    const notesBoxH = noteLines.length ? (noteLines.length * 25 + 14) : 0;
+
+    const rowHMeas = 44;
+    const rowHGrid = 124;
+    const bodyH = Math.max(measRowsCount * rowHMeas + 24, gridRowsCount * rowHGrid + notesBoxH + 16);
+    const H = pad * 2 + hdrH + bodyH + footH;
+
     canvas.width = W;
     canvas.height = H;
-    const ctx = canvas.getContext("2d");
 
     // White sheet background & crisp border
     ctx.fillStyle = "#ffffff";
@@ -629,13 +664,12 @@
     ctx.stroke();
 
     // Main columns: Left = Design Icons Grid, Right = Ordered Measurements
-    const measColW = 240;
-    const gapCols = 10;
     const measX = W - pad - 10 - measColW;
     const gridX = pad + 10;
     const gridW = measX - gapCols - gridX;
     const panelTop = bodyTop + 10;
     const panelH = bodyH - 18;
+    const iconsAreaH = panelH - notesBoxH;
 
     ctx.lineWidth = 2;
     ctx.strokeRect(gridX, panelTop, gridW, panelH);
@@ -670,7 +704,7 @@
 
     // Draw 4x3 Design Icons Grid on Left
     const cellW = gridW / 3;
-    const cellH = panelH / gridRowsCount;
+    const cellH = iconsAreaH / gridRowsCount;
     for (let r = 0; r < gridRowsCount; r++) {
       for (let c = 0; c < 3; c++) {
         const cx = gridX + c * cellW;
@@ -721,6 +755,27 @@
           }
         });
       }
+    }
+
+    // Conditional cutter & tailor notes inside the measurement/design panel (above footer credit)
+    if (noteLines.length) {
+      const notesY = panelTop + iconsAreaH;
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(gridX + 2, notesY + 1, gridW - 4, notesBoxH - 3);
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gridX, notesY);
+      ctx.lineTo(gridX + gridW, notesY);
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.font = noteFont;
+      noteLines.forEach((ln, idxL) => {
+        ctx.fillText(ln, gridX + gridW - 10, notesY + 18 + idxL * 25, gridW - 20);
+      });
     }
 
     // Subtle developer credit footer at the bottom of shared slip
