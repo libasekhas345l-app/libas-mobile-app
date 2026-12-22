@@ -504,6 +504,7 @@
         </table>
         <div class="pk-main-area" dir="ltr">
           <div class="pk-icons-panel">
+            <img src="./assets/pure_logo_only.png" class="pk-watermark-img" alt="" />
             <table class="pk-icon-table" dir="ltr">${sRows}</table>
             ${notesBlock}
           </div>
@@ -538,19 +539,31 @@
     const maxR = Math.max(2, ...Object.keys(gridData).map((k) => parseInt(k.split(",")[0], 10)));
     const gridRowsCount = maxR + 1;
 
-    // Preload icon images cleanly with timeout fallback
+    // Preload icon images & optional personal logo watermark cleanly with timeout fallback
     const iconCache = {};
     const iconFiles = new Set();
     Object.values(gridData).forEach((arr) => (arr || []).forEach((it) => { if (it.iconFile) iconFiles.add(it.iconFile); }));
-    await Promise.all(Array.from(iconFiles).map((fName) => new Promise((resolve) => {
-      const img = new Image();
-      let done = false;
-      const fin = () => { if (!done) { done = true; resolve(); } };
-      const tm = setTimeout(fin, 1800);
-      img.onload = () => { clearTimeout(tm); iconCache[fName] = img; fin(); };
-      img.onerror = () => { clearTimeout(tm); fin(); };
-      img.src = ICONS_BASE + encodeURIComponent(fName);
-    })));
+    let wmImg = null;
+    await Promise.all([
+      ...Array.from(iconFiles).map((fName) => new Promise((resolve) => {
+        const img = new Image();
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(); } };
+        const tm = setTimeout(fin, 1800);
+        img.onload = () => { clearTimeout(tm); iconCache[fName] = img; fin(); };
+        img.onerror = () => { clearTimeout(tm); fin(); };
+        img.src = ICONS_BASE + encodeURIComponent(fName);
+      })),
+      new Promise((resolve) => {
+        const img = new Image();
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(); } };
+        const tm = setTimeout(fin, 1200);
+        img.onload = () => { clearTimeout(tm); wmImg = img; fin(); };
+        img.onerror = () => { clearTimeout(tm); fin(); };
+        img.src = "./assets/pure_logo_only.png";
+      }),
+    ]);
 
     const cNote = String(dObj.__cutter_note__ || "").trim();
     const wNote = String(dObj.__tailor_note__ || "").trim();
@@ -675,6 +688,21 @@
     ctx.strokeRect(gridX, panelTop, gridW, panelH);
     ctx.strokeRect(measX, panelTop, measColW, panelH);
 
+    // Subtle personal logo watermark centered behind design icons & notes panel
+    if (wmImg && wmImg.naturalWidth > 0 && wmImg.naturalHeight > 0) {
+      const maxWmW = gridW * 0.82;
+      const maxWmH = panelH * 0.82;
+      const scale = Math.min(maxWmW / wmImg.naturalWidth, maxWmH / wmImg.naturalHeight);
+      const dw = wmImg.naturalWidth * scale;
+      const dh = wmImg.naturalHeight * scale;
+      const dx = gridX + (gridW - dw) / 2;
+      const dy = panelTop + (panelH - dh) / 2;
+      ctx.save();
+      ctx.globalAlpha = 0.11;
+      ctx.drawImage(wmImg, dx, dy, dw, dh);
+      ctx.restore();
+    }
+
     // Draw ordered measurement rows on Right
     for (let i = 0; i < measRowsCount; i++) {
       const k = orderedKeys[i] || "";
@@ -760,7 +788,7 @@
     // Conditional cutter & tailor notes inside the measurement/design panel (above footer credit)
     if (noteLines.length) {
       const notesY = panelTop + iconsAreaH;
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "rgba(248, 250, 252, 0.72)";
       ctx.fillRect(gridX + 2, notesY + 1, gridW - 4, notesBoxH - 3);
       ctx.strokeStyle = "#000000";
       ctx.lineWidth = 1.6;
