@@ -932,7 +932,7 @@
       box.innerHTML = `<div style="text-align:center; color:#94a3b8; padding:18px; font-size:14px;">تلاش کے لیے اوپر نام، موبائل نمبر یا سیریل نمبر لکھیں...</div>`;
       return;
     }
-    const filtered = filterRecordsList(qRaw).slice(0, 40);
+    const filtered = filterRecordsList(qRaw).slice(0, 100);
     if (!filtered.length) {
       box.innerHTML = `<div style="text-align:center; color:#94a3b8; padding:18px;">کوئی ریکارڈ نہیں ملا۔</div>`;
       return;

@@ -189,7 +189,7 @@
       throw new Error("کلائنٹ ایکٹیویشن کوڈ (Token) غلط ہے۔");
     }
 
-    // Push pending mobile records -> mobile_measurements
+    // Push pending mobile records -> mobile_measurements (batched)
     if (pendingAll.length > 0) {
       const payload = pendingAll.map((r) => ({
         client_uid: r.client_uid,
@@ -206,13 +206,16 @@
         visit_date: r.visit_date || "",
         imported_to_desktop: false
       }));
-      const pushRes = await fetch(`${baseUrl}/rest/v1/mobile_measurements?on_conflict=client_uid`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload)
-      });
-      if (!pushRes.ok) {
-        throw new Error("ناپ اپ لوڈ ناکام رہا (HTTP " + pushRes.status + ")");
+      for (let i = 0; i < payload.length; i += 100) {
+        const chunk = payload.slice(i, i + 100);
+        const pushRes = await fetch(`${baseUrl}/rest/v1/mobile_measurements?on_conflict=client_uid`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(chunk)
+        });
+        if (!pushRes.ok) {
+          throw new Error("ناپ اپ لوڈ ناکام رہا (HTTP " + pushRes.status + ")");
+        }
       }
       for (const rec of pendingAll) {
         rec.sync_status = "synced";
@@ -220,22 +223,40 @@
       }
     }
 
-    // Pull latest customer measurement snapshots from laptop -> mobile
+    async function fetchAllPagedJson(urlBase, reqHdrs, pageSize = 1000) {
+      const all = [];
+      let offset = 0;
+      const sep = urlBase.includes("?") ? "&" : "?";
+      while (true) {
+        const res = await fetch(`${urlBase}${sep}limit=${pageSize}&offset=${offset}`, { headers: reqHdrs });
+        if (!res.ok) return { ok: false, status: res.status, rows: all };
+        const chunk = await res.json();
+        if (!Array.isArray(chunk) || !chunk.length) break;
+        for (const item of chunk) all.push(item);
+        if (chunk.length < pageSize) break;
+        offset += pageSize;
+      }
+      return { ok: true, status: 200, rows: all };
+    }
+
+    // Pull ALL customer measurement snapshots (unlimited via pagination)
     const sbReadHeaders = { "apikey": cfg.sbKey, "Authorization": `Bearer ${cfg.sbKey}` };
-    const [pullRes, pendingRes] = await Promise.all([
-      fetch(
-        `${baseUrl}/rest/v1/customers_snapshot?shop_code=eq.${encodeURIComponent(shopCode)}&order=updated_at.desc&limit=1000`,
-        { headers: sbReadHeaders }
+    const [pullPaged, pendingPaged] = await Promise.all([
+      fetchAllPagedJson(
+        `${baseUrl}/rest/v1/customers_snapshot?shop_code=eq.${encodeURIComponent(shopCode)}&order=updated_at.desc,id.desc`,
+        sbReadHeaders,
+        1000
       ),
-      fetch(
-        `${baseUrl}/rest/v1/mobile_measurements?shop_code=eq.${encodeURIComponent(shopCode)}&imported_to_desktop=eq.false&select=client_uid&limit=1000`,
-        { headers: sbReadHeaders }
+      fetchAllPagedJson(
+        `${baseUrl}/rest/v1/mobile_measurements?shop_code=eq.${encodeURIComponent(shopCode)}&imported_to_desktop=eq.false&select=client_uid&order=id.asc`,
+        sbReadHeaders,
+        1000
       ).catch(() => null)
     ]);
     let pulledCount = 0;
     let snapshotShopConfig = null;
-    if (pullRes.ok) {
-      const rawSnaps = await pullRes.json();
+    if (pullPaged.ok) {
+      const rawSnaps = pullPaged.rows;
       const snaps = [];
       const orderSnapMeas = (mObj, cat) => {
         if (!mObj || typeof mObj !== "object") return {};
@@ -262,9 +283,9 @@
       }
       await replaceCustomerSnapshots(shopCode, snaps);
       pulledCount = snaps.length;
-      if (pendingRes && pendingRes.ok) {
+      if (pendingPaged && pendingPaged.ok) {
         try {
-          const pendingRows = await pendingRes.json();
+          const pendingRows = pendingPaged.rows;
           const pendingUids = new Set((pendingRows || []).map((r) => r && r.client_uid).filter(Boolean));
           const udhaarSyncedMs = Number(
             (snapshotShopConfig && snapshotShopConfig.udhaar_synced_ms) ||
