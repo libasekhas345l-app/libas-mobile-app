@@ -617,7 +617,7 @@
 
     ctx.textAlign = "left";
     ctx.font = 'bold 20px "Jameel Noori Nastaleeq", Arial, sans-serif';
-    ctx.fillText(`${cat} (${qty})`, innerL, infoY);
+    ctx.fillText(`${cat}`, innerL, infoY);
 
     // Divider 2
     const bodyTop = pad + hdrH;
