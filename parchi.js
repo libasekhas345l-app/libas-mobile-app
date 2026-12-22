@@ -504,7 +504,7 @@
         </table>
         <div class="pk-main-area" dir="ltr">
           <div class="pk-icons-panel">
-            <img src="./assets/pure_logo_only.png" class="pk-watermark-img" alt="" />
+            <img src="./assets/collar_watermark.png" class="pk-watermark-img" alt="" />
             <table class="pk-icon-table" dir="ltr">${sRows}</table>
             ${notesBlock}
           </div>
@@ -561,7 +561,7 @@
         const tm = setTimeout(fin, 1200);
         img.onload = () => { clearTimeout(tm); wmImg = img; fin(); };
         img.onerror = () => { clearTimeout(tm); fin(); };
-        img.src = "./assets/pure_logo_only.png";
+        img.src = "./assets/collar_watermark.png";
       }),
     ]);
 
@@ -690,8 +690,8 @@
 
     // Subtle personal logo watermark centered behind design icons & notes panel
     if (wmImg && wmImg.naturalWidth > 0 && wmImg.naturalHeight > 0) {
-      const maxWmW = gridW * 0.82;
-      const maxWmH = panelH * 0.82;
+      const maxWmW = gridW * 0.92;
+      const maxWmH = panelH * 0.92;
       const scale = Math.min(maxWmW / wmImg.naturalWidth, maxWmH / wmImg.naturalHeight);
       const dw = wmImg.naturalWidth * scale;
       const dh = wmImg.naturalHeight * scale;

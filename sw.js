@@ -1,4 +1,4 @@
-const CACHE_NAME = "libas-mobile-v40";
+const CACHE_NAME = "libas-mobile-v41";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,7 +11,7 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
-  "./assets/pure_logo_only.png",
+  "./assets/collar_watermark.png",
   "./assets/banner_6.jpeg",
   "./assets/cat_suit.png",
   "./assets/cat_vascat.png",
