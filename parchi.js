@@ -698,7 +698,7 @@
       const dx = gridX + (gridW - dw) / 2;
       const dy = panelTop + (panelH - dh) / 2;
       ctx.save();
-      ctx.globalAlpha = 0.11;
+      ctx.globalAlpha = 0.19;
       ctx.drawImage(wmImg, dx, dy, dw, dh);
       ctx.restore();
     }

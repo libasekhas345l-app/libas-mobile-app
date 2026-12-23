@@ -796,7 +796,7 @@ html, body {
   width: 92%;
   max-height: 92%;
   object-fit: contain;
-  opacity: 0.11;
+  opacity: 0.19;
   pointer-events: none;
   z-index: 0;
   -webkit-print-color-adjust: exact;
